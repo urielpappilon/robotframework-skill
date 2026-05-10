@@ -1,0 +1,149 @@
+# Tags — taxonomy, reserved tags, carrier convention, Manual prefix
+
+> Verified against:
+>   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
+> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+
+Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern:carrier` rules, the `Manual:` keyword prefix, flake-tag policy, the exploratory→regression conversion workflow, and the v1 validator script. This file is the source of truth summarized in `../SKILL.md` Tags section. Cross-refs: `parallel-and-flake.md` (carrier banned from Pabot, perf-retry exclusion), `perf-boundary.md` (`kind:perf` gating), `libraries.md` (Dialogs / CI-incompatibility), `project-setup.md` (pre-commit wiring).
+
+## Mandatory baseline
+
+- `id:<unique>` — test identity, one per test, no duplicates. **Uniqueness scope = repo.** Format `id:<a>.<g>.<n>` (e.g. `id:5.2.1`) recommended but not strictly enforced — what matters is that no two tests share an `id:`.
+- `state:active|draft|obsolete|blocked` — lifecycle. **State takes precedence over all other tags.** `state:obsolete|blocked` excludes from any run regardless of other tags; `state:draft` runs only on opt-in (`--include state:draft`); `state:active` is the default-runnable state.
+
+## Recommended (always)
+
+- `automation:<subset>` — project picks values from `{automated, manual, planned}`. A project does not need all three; pick the subset that fits. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking all three when only two are exercised is enum bloat — the validator does not flag it, but reviewers should.
+- `owner:<handle>` — triage routing. Single owner per test (a team handle is fine; an unassigned test is unowned).
+
+## Recommended (mandatory when applicable)
+
+When the project integrates with any tracker, the matching prefix is mandatory on every test:
+
+| Prefix | Meaning |
+|---|---|
+| `jira:PROJ-1234` | Jira issue |
+| `defect:BUG-99` | Defect tracker |
+| `epic:E-12` | Epic |
+| `tcid:<id>` | TestRail case ID |
+| `xray:<id>` | Xray |
+| `zephyr:<id>` | Zephyr Scale |
+| `req:<id>` | Upstream requirement, when separate from the ticket |
+
+When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a one-line requirement description (per `../SKILL.md` Rule 5):
+
+    [Documentation]    [PROJ-1234](https://example.atlassian.net/browse/PROJ-1234) — User can reset password via emailed link.
+
+## NFR slices (recommended for non-functional concerns)
+
+- `nfr:perf`, `nfr:security`, `nfr:a11y`, `nfr:load`, `nfr:soak`, `nfr:reliability` — orthogonal slices for non-functional coverage; a test may carry one.
+- `kind:perf` (or `pattern:perf`) — excludes the test from default CI runs; gated behind explicit `--include kind:perf`. **Retry / rerun logic MUST NOT apply to `kind:perf` tests** — perf failures are signal, not noise. Cross-refs: `parallel-and-flake.md`, `perf-boundary.md`.
+
+## Extensions (project-specific, mentioned not enforced)
+
+- `tier:` — smoke / regression / e2e (or project-specific values)
+- `priority:` — major / medium / stretch (renamed from `prio:`)
+- `risk:` — `r1`..`r5`
+- `capability:`, `feature-group:` — domain slicing
+- `env:` — dev / uat / any
+- `data:` — seeded / scratch / ephemeral
+- `flaky:true`, `noncon:true` — quarantine flags (see flake-tag policy below)
+
+## State precedence (the precedence rule)
+
+`state:` overrides every other tag. The three deterministic effects:
+
+- `state:obsolete|blocked` — excluded from any run regardless of `--include` filters. Obsolete = retired; blocked = waiting on a defect / dependency.
+- `state:draft` — runs only on opt-in (`--include state:draft`). Default CI runs skip drafts.
+- `state:active` — default-runnable.
+
+## Reserved `robot:*` tags
+
+Robot Framework reserves the `robot:*` namespace for built-in execution semantics. These are not project-defined.
+
+| Tag | Effect |
+|---|---|
+| `robot:skip` | Skip this test / suite |
+| `robot:skip-on-failure` | Mark failure as skip (replaces old `--noncritical`) |
+| `robot:exclude` | Pre-filter out at parse time |
+| `robot:continue-on-failure` | Continuable failures inside this test / keyword |
+| `robot:recursive-continue-on-failure` | Same, applied to nested keywords |
+| `robot:stop-on-failure` | Stop immediately on failure |
+| `robot:recursive-stop-on-failure` | Same, nested |
+| `robot:flatten` | Flatten this keyword's children in log / report |
+| `robot:private` | Resource keyword not meant for outside use; warns when called externally |
+| `robot:no-dry-run` | Run normally even under `--dryrun` |
+| `robot:exit` | Sentinel set when `--exitonfailure` triggered |
+
+## CLI selection grammar
+
+Logical operators on `--include` / `--exclude` filters:
+
+    --include "smokeANDapi"        # AND
+    --exclude "slowORflaky"        # OR
+    --include "stateNOTdraft"      # NOT
+    --include "tier:smoke*"        # glob — *, ?, [abc] all supported
+
+Per-test removal via `[Tags]    -<tag>` opts out of an inherited `Test Tags` block — useful when one test in a suite must drop a suite-wide tag (e.g. dropping `tier:regression` from a quick smoke probe within a regression suite).
+
+## Carrier-test convention (Rule 2 escape valve)
+
+`pattern:carrier` marks an order-dependent flow — the documented escape valve from the order-independence rule. Constraints:
+
+- **Max one carrier flow per file**, suite-level cleanup.
+- **Excluded from default Pabot sharding** — require explicit `--include pattern:carrier` to run.
+- Must carry `defect:<id>` or `jira:<id>` linkage **and** a named `owner:`.
+- `state:active` only on the carrier-flow tests; **non-carrier tests in the same file MUST NOT depend on the carrier's state.**
+- Anti-abuse: violations are caught by the tag-taxonomy validator (below).
+
+Carrier exists for high-visibility E2E culprit-finding flows where step ordering carries diagnostic value. It is not a license for ordinary order-dependence.
+
+## `Manual:` keyword prefix convention (manual / hybrid suites)
+
+Manual or planned-manual steps wrap `Dialogs.Pause Execution` or `Dialogs.Get Value From User` behind a keyword whose name starts with `Manual:`:
+
+    Manual: Verify Receipt Looks Correct
+        Dialogs.Pause Execution    Inspect the receipt PDF; press OK if header / total / tax look correct.
+
+Two reasons for the prefix:
+
+1. **Grep-visible.** A `grep -rn '^Manual:' resources/` enumerates every manual step in the suite — auditable, not buried.
+2. **CI-skippable.** Pair with `automation:manual` on owning tests so `--exclude automation:manual` drops them from headless CI cleanly. The Dialogs library is CI-incompatible by design — see `libraries.md` Dialogs entry.
+
+**Rename-on-automation contract.** When a `Manual: <action>` keyword body is replaced with real RF-driven calls, the keyword is renamed in the **same PR** to drop the prefix. One mechanical sweep through callers — easy to review, no stale `Manual:` callers left dangling.
+
+## Flake-tag policy
+
+`flaky:true` requires **both**:
+
+- `defect:<id>` linkage (or `jira:<id>`).
+- A review date in `[Documentation]`, e.g. `[Documentation]    flaky: review by 2026-08-01`.
+
+Flake without ticket linkage is broken, not flaky — fix it; reject the `flaky:true` tag at lint time.
+
+**Expiry: 90 days.** Tags older than 90 days without resolution must be re-evaluated — move to `state:blocked` until the underlying defect is fixed, or fix it. Quarterly audits surface stale entries via the review-date field. Cross-ref `../SKILL.md` Rule 15.
+
+## Exploratory → regression conversion workflow
+
+When a manual exploratory run finds a bug, the test enters the codebase as:
+
+    [Tags]    id:<n>    state:draft    automation:planned    defect:<id>    owner:<qa-handle>
+
+Once an automation engineer implements it:
+
+1. `state:draft` → `state:active`
+2. `automation:planned` → `automation:automated`
+3. `[Documentation]` updated — drop the "manual finding" note, keep the navigable defect link.
+
+Same PR; one diff; reviewable as a single conversion.
+
+## Tag-taxonomy validator (v1)
+
+A minimal Python script at `skills/robotframework/scripts/validate_tags.py` (pattern adapted from a prior project's validation script). Validates:
+
+- `id:` uniqueness across repo.
+- `state:` enum membership (`active|draft|obsolete|blocked`).
+- `state:draft` REQUIRES `automation:`.
+- `pattern:carrier` constraints (≤1 per file, has `defect:` / `jira:`, has `owner:`).
+
+Wired as a `pre-commit` hook — see `project-setup.md`. Full automation (broader enum coverage, fix-up suggestions) is deferred to v2 (V2-1 eval harness).
