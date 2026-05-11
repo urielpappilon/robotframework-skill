@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 **This is a stub, not a full compliance reference.** It acknowledges regulated-domain needs v1 only partially serves, points at the v1 capabilities that already help, and is honest about what v1 does not cover. The full compliance reference is deferred to v2 — **V2-3**.
 

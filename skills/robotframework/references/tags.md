@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern:carrier` rules, the `Manual:` keyword prefix, flake-tag policy, the exploratory→regression conversion workflow, and the v1 validator script. This file is the source of truth summarized in `../SKILL.md` Tags section. Cross-refs: `parallel-and-flake.md` (carrier banned from Pabot, perf-retry exclusion), `perf-boundary.md` (`kind:perf` gating), `libraries.md` (Dialogs / CI-incompatibility), `project-setup.md` (pre-commit wiring).
 
@@ -48,6 +48,7 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 - `env:` — dev / uat / any
 - `data:` — seeded / scratch / ephemeral
 - `flaky:true`, `noncon:true` — quarantine flags (see flake-tag policy below)
+- `path:happy | path:negative` — **strongly recommended for API regression suites** and any suite where negative-path coverage matters. SKILL.md Rule 14 says negative paths are first-class; the `path:` tag is how you slice them in reports and CI. An API regression suite should carry a `path:negative` tag on every test that asserts a 4xx / 5xx / expired-auth / invalid-input scenario. Run negative paths separately when iterating on error-message changes (`--include path:negative`), and together with happy paths in nightly (`--exclude path:negative` is wrong — you want both).
 
 ## State precedence (the precedence rule)
 

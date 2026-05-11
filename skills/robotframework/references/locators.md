@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 **Scope: UI only.** API / DB / desktop tests don't carry a locator concern. Mobile uses different strategies — AppiumLibrary entry in `libraries.md` is the v1 pointer; full mobile-locator deep-dive is v2 (V2-2. This file is the canonical source for the framework summarized in `../SKILL.md` Rule 9.
 

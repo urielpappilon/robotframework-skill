@@ -5,7 +5,7 @@ description: Opinionated Robot Framework best-practices guide for writing and ma
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../CHANGELOG.md for revision history.
 
 ## Activation
 
@@ -101,7 +101,7 @@ Mobile-locator deep dive is v2 (V2-2 in the backlog); start from the AppiumLibra
 
 7. **Logic lives in libraries (4-layer architecture).** Base → Extension → Product → Resources. Resource files aggregate occasional business-action compositions; test data orchestrates. Don't build all 4 layers on day 1 — see the Phase 0–3 adoption path in `references/library-design.md`.
 
-8. **Browser library is the default for new web work.** Reach for `SeleniumLibrary` only when real-WebDriver fidelity, compliance posture, legacy Selenium Grid, or browsers Playwright does not target (e.g. IE) make it necessary. Mixing the two libraries in the same suite is an anti-pattern.
+8. **Browser library is the default for new web work.** Reach for `SeleniumLibrary` only when real-WebDriver fidelity, compliance posture, legacy Selenium Grid, or browsers Playwright does not target (e.g. IE) make it necessary. Mixing the two libraries in the same suite is an anti-pattern. See `references/libraries.md` for the SeleniumLibrary entry, IE-mode notes, and the library-prefix-syntax table.
 
 9. **Locator priority is stability-weighted (stability 0.7, resolution-speed 0.3).** Priority: `id=` (WCAG-unique, verified-stable) → role / aria-label scoped via short XPath nest → `data-testid` (only with team discipline) → other CSS → text → generic XPath. **SPA caveat**: framework-generated `id`s like `:r3:` or `mui-1234` (React / Vue / Angular / Material UI) regenerate per render and are NOT stable — verify ID stability across renders before relying. Full framework + SPA detection in `references/locators.md`.
 
@@ -115,7 +115,7 @@ Mobile-locator deep dive is v2 (V2-2 in the backlog); start from the AppiumLibra
 
 14. **Negative paths are first-class.** For every happy-path test, ask "what unhappy paths exist?" — invalid input, boundary values (off-by-one, empty, max, unicode, null), 4xx / 5xx API responses, expired auth, partial-failure rollback. Use `Run Keyword And Expect Error    pattern    Kw    args` with **specific** expected error messages (not bare `*`). Negative tests carry the same rule discipline as positive tests.
 
-15. **Flake has expiry.** The `flaky:true` tag requires both `defect:<id>` and a review date in `[Documentation]`. Flake without ticket linkage is broken, not flaky — fix it. `>50%` pass-on-retry rate triggers an automatic STOP-RETRY rule: move from retry to fix. Retry MUST NOT be applied to `kind:perf` tests — perf failures are signal, not noise. Tags older than 90 days without resolution must be re-evaluated (move to `state:blocked` or fix).
+15. **Flake has expiry.** This rule fires on BOTH directions: **designing** a `flaky:true`-tagged test AND **diagnosing** an existing flaky test (any prompt mentioning "flaky", "intermittent", "fails ~N% of the time"). The `flaky:true` tag requires both `defect:<id>` and a review date in `[Documentation]`. Flake without ticket linkage is broken, not flaky — fix it. `>50%` pass-on-retry rate triggers an automatic STOP-RETRY rule: move from retry to fix. Retry MUST NOT be applied to `kind:perf` tests — perf failures are signal, not noise. Tags older than 90 days without resolution must be re-evaluated (move to `state:blocked` or fix). When fixing a flake, do NOT slap `flaky:true` as a shortcut — diagnose the cause first (cross-ref `references/parallel-and-flake.md` decision tree).
 
 ## Modern syntax (use these, never the legacy forms)
 

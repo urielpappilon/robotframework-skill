@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Canonical RF deprecation map + mechanical recipes for modernizing legacy `.robot` / `.resource` files. Scope per design spec §7.1. Load when editing pre-RF 7 files or when `robotidy` / `robocop` reports legacy constructs.
 

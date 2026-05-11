@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Where Robot Framework belongs and doesn't belong in performance testing, the SLA-assertion idiom, named SLA categories, the retune playbook, perf-isolation tagging, and the perf-retry exclusion. Scope per design spec §7.9. Load when smoke-checking response times, orchestrating an external perf tool, or designing a perf-isolation strategy. Cross-refs: `tags.md` (`kind:perf` gating), `parallel-and-flake.md` (retry exclusion for perf), `libraries.md` (Process library usage).
 

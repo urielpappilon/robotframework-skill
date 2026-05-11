@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Picks the right RF library and keyword for a task. Cheatsheet, externals one-paragraph each, "I need to do X" matrix, type-strict gotcha. Scope per spec §7.3. Locator-prefix differences live in `locators.md`. Custom library design lives in `library-design.md`.
 
@@ -14,7 +14,7 @@ Picks the right RF library and keyword for a task. Cheatsheet, externals one-par
 
 **Control / retry.** `Wait Until Keyword Succeeds`, `Run Keyword And Ignore Error`, `Run Keyword And Return Status`, `Run Keyword And Expect Error`, `Repeat Keyword`. `Run Keyword If` is deprecated — use native `IF/ELSE`. `Run Keywords    A    AND    B` for setup is a smell; prefer a named user keyword. `Run Keyword And Expect Error    *` is too loose — pin the pattern.
 
-**Assertions.** `Should Be Equal`, `Should Be Equal As Strings`, `Should Be Equal As Numbers`, `Should Match`, `Should Match Regexp`, `Should Contain`, `Should Be True`. Gotchas: `Should Be Equal` is type-strict — `'1' != 1` (see type-strict subsection). `Should Match` is glob; `Should Match Regexp` is Python regex — easy to confuse. Per Rule 13 in `../SKILL.md`, use the tightest assertion the spec allows.
+**Assertions.** `Should Be Equal`, `Should Be Equal As Strings`, `Should Be Equal As Numbers`, `Should Match`, `Should Match Regexp`, `Should Contain`, `Should Be True`. Gotchas: `Should Be Equal` is type-strict — `'1' != 1` (see type-strict subsection). `Should Match` is glob; `Should Match Regexp` is Python regex — easy to confuse. Per Rule 13 in `../SKILL.md`, use the tightest assertion the spec allows. **Loose-spec edge case**: when the spec itself is ambiguous (e.g. "shows a Welcome greeting" — no exact wording given), do not fabricate exact text to satisfy Rule 13; use the tightest matcher the spec *literally* requires (`Should Contain    Welcome` is correct, not `Should Be Equal    Welcome to Acme Dashboard`). If the agent finds itself inventing text to make `Should Be Equal` work, the spec needs clarification — surface that to the user rather than guess.
 
 **Logging.** `Log`, `Log To Console`, `Log Many`, `Log Variables`. `Log` writes to the HTML report; `Log To Console` writes to stdout (no HTML unless paired). Default `INFO`; `DEBUG` / `TRACE` need `--loglevel DEBUG|TRACE`.
 

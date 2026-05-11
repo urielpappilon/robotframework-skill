@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Folder layout, suite-level `__init__.robot` patterns, argument files, secrets, test data, observability beyond `report.html`, CI/CD skeletons, container guidance, tooling config, CLI options worth knowing. Load when scaffolding a project, adding a CI stage, hardening a leak path, or auditing artifact retention. Cross-refs: `tags.md` (pre-commit validator), `parallel-and-flake.md` (Pabot artifacts, retry policy), `listeners-and-hooks.md` (evidence-capture), `../SKILL.md` (load-bearing rules).
 

@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 This file is the **canonical source of truth** for the 4-layer RF library architecture and for designing custom Python libraries. `../SKILL.md` Rule 7 (and its "Library architecture (summary)" section) is a derived summary — the layer numbering, adoption phases, and discipline caveats here override anything terser elsewhere. ListenerV3 mechanics live in `listeners-and-hooks.md`; this file mentions them only as wiring.
 
@@ -13,11 +13,13 @@ Tests do not talk to base libraries directly; resource files do not own logic. E
 | Layer | Name | Owns | Concrete example |
 |---|---|---|---|
 | 1 | Base library | Community primitives that talk to the SUT — DOM, HTTP, mobile driver, DB, SSH | Browser, SeleniumLibrary, RESTinstance, RequestsLibrary, AppiumLibrary, DatabaseLibrary |
-| 2 | Extension library (project) | Low-level SUT-specific manipulation on top of Base — custom JS, weird-widget handling, retry helpers, SUT auth shims | `LatticeBrowserExt` with `Click Tricky Dropdown` that does a `Browser.Evaluate JavaScript` against a non-standard combobox |
+| 2 | Extension library (project) | Low-level SUT-specific manipulation on top of Base — custom JS, weird-widget handling, retry helpers, SUT auth shims, **wrappers around third-party vendor clients** | `LatticeBrowserExt` with `Click Tricky Dropdown` that does a `Browser.Evaluate JavaScript` against a non-standard combobox; OR `FoobarLibrary` wrapping `pyfoobar.Client(host, token)` to expose `Connect To Foobar` / `Place Order` keywords |
 | 3 | Product library (project) | Business-action keywords that tests call directly — verbs in the SUT's domain language | `LatticeOrders` with `Place Order`, `Approve Refund`, `Cancel Subscription` |
 | 4 | Resource files | Occasional aggregators composing multiple Layer-3 actions into one named flow | `order_flows.resource` with `Place Order And Confirm Receipt` (calls `LatticeOrders.Place Order` then `LatticeOrders.Confirm Receipt`) |
 
 **Test data is not a fifth layer.** Tests, CSV/JSON fixtures, DataDriver inputs, `--variablefile` arguments are the consumers/orchestrators driving through Layers 1–4. They populate inputs; they do not host keywords.
+
+**Layer 1 vs Layer 2 — a common boundary case.** A wrapper you write around a third-party vendor SDK (`FoobarLibrary` around `pyfoobar.Client`; `BankApiLibrary` around `bankapi.connect()`) is **Layer 2**, not Layer 1. Layer 1 is reserved for the *community-maintained* RF primitives — Browser library, SeleniumLibrary, RequestsLibrary, AppiumLibrary, DatabaseLibrary, RESTinstance, SSHLibrary, etc. The moment you write project-specific Python that exposes `@keyword` methods — even if it's mostly delegating to a vendor SDK — you are at Layer 2 (or higher). The test of "is it Layer 1?": is this library installable from PyPI by anyone for any RF project, with no project-specific knowledge baked in? If no, it is not Layer 1.
 
 **Remote library is not part of the stack.** It is a side track for cases where keyword execution must run somewhere other than the test runner host. See "Remote library" below.
 
@@ -71,6 +73,19 @@ Static (a Python class whose methods are keywords) is the default. Dynamic and h
 **Type conversion** — RF converts argument strings to Python types when annotated. Inline form in user keywords: `${arg: int}`, `${arg: bool}`. Supported: `int`, `float`, `Decimal`, `bool`, `str`, `bytes`, `datetime`, `date`, `timedelta`, `Path`, `Enum`, `Literal`, `None`, `list`, `tuple`, `dict`, `set`, `frozenset`, `Any`, `Union[...]`. `Literal` is useful for enum-of-strings; `Path` resolves to `pathlib.Path`.
 
 **Argument shapes:** positional; named (`kw=value`); default values (`${x}=value`); free positional `@{varargs}`; free named `&{kwargs}`; embedded args via keyword name (`User "${name}" Should Exist`). Embedded args are powerful but make grep harder — use sparingly.
+
+### Credentials and secrets in keyword arguments — anti-pattern
+
+RF logs every keyword call's arguments to `output.xml` / `log.html` by default. A signature like `Connect To Foobar    ${host}    ${token}` will write `${token}`'s resolved value into the log unless you actively suppress it. This is a silent data-leak path that survives every CI run, every artifact upload, every audit log.
+
+**Required mitigations** (any one — pick what fits the surface):
+
+- **Mark sensitive args HIDDEN via `${...:HIDDEN}` placeholder in keyword docs / `[Arguments]`** — RF redacts the value in the log when the argument name carries the convention.
+- **Set log level around the sensitive call**: `Set Log Level    NONE    /    Connect To Foobar    ${host}    ${token}    /    Set Log Level    INFO`. Brittle; use only when the keyword is a one-shot.
+- **Don't take the secret as an argument** — read it inside the library from env var (`%{FOOBAR_TOKEN}`), vault adapter, or `BuiltIn().get_variable_value("${FOOBAR_TOKEN}")` so the value never appears in the call site.
+- **Sanitizing listener** (cross-ref `listeners-and-hooks.md`) — `log_message` hook scrubs known-sensitive patterns out of `output.xml` post-run.
+
+**Cross-ref**: SKILL.md anti-pattern list mentions credentials-in-args; `references/project-setup.md` secrets section covers the env-var / vault adapter side.
 
 ## DynamicCore composition
 

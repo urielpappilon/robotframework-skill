@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 This file is the **canonical source** for Listener V3 mechanics and the `BuiltIn()` escape-hatch primitives. `library-design.md` cross-references this file for hook surface, registration, and `BuiltIn()` access from Python; it does not re-explain them. Load when authoring or debugging a listener, when reaching for `BuiltIn()` from inside a Python library, or when designing evidence-capture pipelines.
 

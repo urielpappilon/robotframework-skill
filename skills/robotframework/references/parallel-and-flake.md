@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
 
 Pabot mechanics, parallel-safe test design, the flake decision tree, browser-context isolation, DB tenancy, and grid throttling. Scope per design spec §7.2. Load when designing for parallel runs, debugging non-deterministic failures, or auditing a suite for Pabot readiness. Cross-refs: `tags.md` (carrier convention, `kind:perf`), `perf-boundary.md` (retry exclusion for perf), `listeners-and-hooks.md` (listener mechanics).
 
