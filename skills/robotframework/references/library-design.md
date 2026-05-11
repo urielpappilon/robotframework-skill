@@ -4,7 +4,7 @@
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
 > Last reviewed: 2026-05-10. See ../../../CHANGELOG.md for revision history.
 
-This file is the **canonical source of truth** for the 4-layer RF library architecture and for designing custom Python libraries. `../SKILL.md` §10 is a derived summary — the layer numbering, adoption phases, and discipline caveats here override anything terser elsewhere. ListenerV3 mechanics live in `listeners-and-hooks.md`; this file mentions them only as wiring.
+This file is the **canonical source of truth** for the 4-layer RF library architecture and for designing custom Python libraries. `../SKILL.md` Rule 7 (and its "Library architecture (summary)" section) is a derived summary — the layer numbering, adoption phases, and discipline caveats here override anything terser elsewhere. ListenerV3 mechanics live in `listeners-and-hooks.md`; this file mentions them only as wiring.
 
 ## Canonical 4-layer hierarchy
 

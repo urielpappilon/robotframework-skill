@@ -84,16 +84,27 @@ Fire screenshots / aria-tree dumps on assertion-keyword failure. Hooks on `end_k
 
 The cheaper sibling of Pattern A: any failing keyword gets a screenshot, no assertion-name filter.
 
-    def end_keyword(self, data, result):
-        if not result.failed:
-            return
-        try:
-            browser = BuiltIn().get_library_instance("Browser")
-            browser.take_screenshot()
-        except RuntimeError:
-            pass
+    class FailureScreenshotListener:
+        ROBOT_LISTENER_API_VERSION = 3
+        def __init__(self):
+            self._disabled = False
+        def end_keyword(self, data, result):
+            if self._disabled or not result.failed:
+                return
+            try:
+                browser = BuiltIn().get_library_instance("Browser")
+                browser.take_screenshot()
+            except RuntimeError:
+                BuiltIn().log(
+                    "FailureScreenshotListener: Browser library not loaded; "
+                    "self-disabling for the rest of the run.",
+                    level="WARN",
+                )
+                self._disabled = True
 
 For SeleniumLibrary swap `"Browser"` for `"SeleniumLibrary"` and call `capture_page_screenshot()`. Pair with `Run Keyword On Failure` for keyword-scoped redundancy.
+
+**Discipline note**: the bare `except RuntimeError: pass` form (no log, no self-disable) is an anti-pattern — it silently swallows the failure and leaves the listener firing on every subsequent keyword. Always pair the catch with a WARN + a one-shot self-disable, as above. Same shape as Pattern A.
 
 ## Pattern C — test-result aggregation for downstream consumers
 
