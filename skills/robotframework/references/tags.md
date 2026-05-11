@@ -101,10 +101,16 @@ Carrier exists for high-visibility E2E culprit-finding flows where step ordering
 
 ## `Manual:` keyword prefix convention (manual / hybrid suites)
 
-Manual or planned-manual steps wrap `Dialogs.Pause Execution` or `Dialogs.Get Value From User` behind a keyword whose name starts with `Manual:`:
+Manual or planned-manual steps wrap a Dialogs keyword behind a keyword whose name starts with `Manual:`. **`Dialogs.Pause Execution` is the canonical primitive** — a single OK button, no value capture, runs until the human clicks. Use `Dialogs.Get Value From User` only when the test must capture a value (PII confirmation, OTP, free-form note); use `Dialogs.Get Selection From User` when the manual outcome is one of N choices. Default to `Pause Execution`:
 
     Manual: Verify Receipt Looks Correct
         Dialogs.Pause Execution    Inspect the receipt PDF; press OK if header / total / tax look correct.
+
+    Manual: Confirm OTP From SMS
+        ${otp}=    Dialogs.Get Value From User    Enter the 6-digit OTP from your phone
+
+    Manual: Pick Shipping Method
+        ${choice}=    Dialogs.Get Selection From User    Which shipping method?    Standard    Express    Overnight
 
 Two reasons for the prefix:
 
