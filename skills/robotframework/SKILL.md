@@ -5,7 +5,7 @@ description: Opinionated Robot Framework best-practices guide for writing and ma
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-11. See ../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-12. See ../../CHANGELOG.md for revision history.
 
 ## Activation
 
@@ -170,7 +170,7 @@ Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy
 - `state:active|draft|obsolete|blocked` — lifecycle. `state:obsolete|blocked` excludes from any run regardless of other tags; `state:draft` runs only on opt-in (`--include state:draft`).
 
 **Recommended (always)**:
-- `automation:<subset>` — project picks values from `{automated, manual, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent.
+- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent. `hybrid` covers tests with manual steps embedded in otherwise-automated flows and behaves like `manual` for CI gating (full semantics in `references/tags.md`).
 - `owner:<handle>` — triage routing.
 
 **Recommended (mandatory when applicable)**:
@@ -225,7 +225,7 @@ Full tooling configuration patterns and CLI option reference → `references/pro
 - **Auto-firing context-injection listener hooks** — non-RF prompts get RF context injected (a documented agentskills regression); register listeners explicitly via `--listener`.
 - **Sidecar Python CLIs instead of listener / library extension points** — work that should be RF keywords / listeners ends up as separate CLIs and loses traceability.
 - **JSON-spec'd Python scripts that generate `.robot` syntax** — model writes RF directly; codegen permitted only for FSM-derived path enumeration.
-- **`automation:` enum bloat** — picking all three values (`automated`, `manual`, `planned`) when the project doesn't need them all; pick the subset the project actually uses.
+- **`automation:` enum bloat** — picking values from `{automated, manual, hybrid, planned}` that the project doesn't actually exercise; pick the subset the project uses, not the full enum.
 - **Comments in `.robot` files** — rename the keyword (Rule 11).
 - **`Set Test/Suite/Global Variable` in greenfield tests** — use `RETURN` and `VAR scope=...` instead (Rule 12).
 

@@ -2,7 +2,7 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-12. See ../../../CHANGELOG.md for revision history.
 
 Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern:carrier` rules, the `Manual:` keyword prefix, flake-tag policy, the exploratory→regression conversion workflow, and the v1 validator script. This file is the source of truth summarized in `../SKILL.md` Tags section. Cross-refs: `parallel-and-flake.md` (carrier banned from Pabot, perf-retry exclusion), `perf-boundary.md` (`kind:perf` gating), `libraries.md` (Dialogs / CI-incompatibility), `project-setup.md` (pre-commit wiring).
 
@@ -13,7 +13,11 @@ Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern
 
 ## Recommended (always)
 
-- `automation:<subset>` — project picks values from `{automated, manual, planned}`. A project does not need all three; pick the subset that fits. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking all three when only two are exercised is enum bloat — the validator does not flag it, but reviewers should.
+- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. A project does not need all four; pick the subset that fits. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking values you don't exercise is enum bloat — the validator does not flag it, but reviewers should.
+  - `automated` — runs unattended in CI.
+  - `manual` — entirely human-driven; never runs unattended.
+  - `hybrid` — has at least one manual step (Dialogs / paper-receipt verification / data-warehouse-style hours-later check) embedded in an otherwise automated flow. **Behaves like `manual` for CI gating** — cannot run unattended, must be excluded from headless CI (`--exclude automation:manualORhybrid` is the canonical filter when both are in use). Distinct from `manual` for reporting: hybrid tests carry value as "automated except for step X" and reviewers should push back on the manual step before accepting that it can't be automated.
+  - `planned` — automation intended but not yet written. Pairs with `state:draft`.
 - `owner:<handle>` — triage routing. Single owner per test (a team handle is fine; an unassigned test is unowned).
 
 ## Recommended (mandatory when applicable)
@@ -115,7 +119,7 @@ Manual or planned-manual steps wrap a Dialogs keyword behind a keyword whose nam
 Two reasons for the prefix:
 
 1. **Grep-visible.** A `grep -rn '^Manual:' resources/` enumerates every manual step in the suite — auditable, not buried.
-2. **CI-skippable.** Pair with `automation:manual` on owning tests so `--exclude automation:manual` drops them from headless CI cleanly. The Dialogs library is CI-incompatible by design — see `libraries.md` Dialogs entry.
+2. **CI-skippable.** Pair with `automation:manual` (fully-manual test) or `automation:hybrid` (otherwise-automated test with one or more `Manual:` steps) on owning tests. Either tag excludes the test from headless CI — use `--exclude automation:manualORhybrid` when both are in use, or `--exclude automation:manual` if your project picked only `manual`. The Dialogs library is CI-incompatible by design — see `libraries.md` Dialogs entry.
 
 **Rename-on-automation contract.** When a `Manual: <action>` keyword body is replaced with real RF-driven calls, the keyword is renamed in the **same PR** to drop the prefix. One mechanical sweep through callers — easy to review, no stale `Manual:` callers left dangling.
 
