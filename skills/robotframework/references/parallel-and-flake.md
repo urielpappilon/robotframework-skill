@@ -2,9 +2,9 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-15. See ../../../CHANGELOG.md for revision history.
 
-Pabot mechanics, parallel-safe test design, the flake decision tree, browser-context isolation, DB tenancy, and grid throttling. Scope per design spec §7.2. Load when designing for parallel runs, debugging non-deterministic failures, or auditing a suite for Pabot readiness. Cross-refs: `tags.md` (carrier convention, `kind:perf`), `perf-boundary.md` (retry exclusion for perf), `listeners-and-hooks.md` (listener mechanics).
+Pabot mechanics, parallel-safe test design, the flake decision tree, browser-context isolation, DB tenancy, and grid throttling. Scope per design spec §7.2. Load when designing for parallel runs, debugging non-deterministic failures, or auditing a suite for Pabot readiness. Cross-refs: `tags.md` (carrier convention, `kind:perf`), `perf-boundary.md` (retry exclusion for perf), `listeners-and-hooks.md` (listener mechanics), `rebot.md` (post-processing recipes, pabot fallback templates).
 
 ## Top 5 directives for parallel-safe RF
 
@@ -31,7 +31,7 @@ Pabot mechanics, parallel-safe test design, the flake decision tree, browser-con
 
 ## Common pitfalls
 
-- **Output collisions.** Pabot writes per-process artifacts under `pabot_results/` and runs `rebot --merge` at the end. Subsequent runs overwrite `pabot_results/` — copy or rename between runs if you need history. Use `--no-rebot` to skip the auto-merge when memory-constrained, then run `rebot --merge pabot_results/*/output.xml` offline.
+- **Output collisions.** Pabot writes per-process artifacts under `pabot_results/` and runs `rebot --merge` at the end. Subsequent runs overwrite `pabot_results/` — copy or rename between runs if you need history. Use `--no-rebot` to skip the auto-merge when memory-constrained, then run `rebot --merge pabot_results/*/output.xml` offline. Full pabot fallback templates (incl. partial-run recovery via Python ET.parse filtering, cross-run combine with `--name` disambiguation, artifact-aggregation recovery, scale notes for 500MB+ output.xml) in `rebot.md` §Pabot recovery and fallback templates.
 - **Artifact aggregation.** `pabot --artifacts png,mp4,txt --artifactsinsubfolders` copies per-process artifacts into the final report so screenshots / videos render from `log.html` instead of dangling.
 - **Listener races.** Custom listeners with module-level state race across processes. Keep listener state in `self` (V3 instance attributes), never in module-level dicts or class-level mutables.
 - **Hardcoded ports.** Use `port=0` and read back the OS-assigned port. Hardcoded port 8080 in three workers = two failures.

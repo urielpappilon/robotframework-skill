@@ -2,9 +2,9 @@
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-11. See ../../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-15. See ../../../CHANGELOG.md for revision history.
 
-Folder layout, suite-level `__init__.robot` patterns, argument files, secrets, test data, observability beyond `report.html`, CI/CD skeletons, container guidance, tooling config, CLI options worth knowing. Load when scaffolding a project, adding a CI stage, hardening a leak path, or auditing artifact retention. Cross-refs: `tags.md` (pre-commit validator), `parallel-and-flake.md` (Pabot artifacts, retry policy), `listeners-and-hooks.md` (evidence-capture), `../SKILL.md` (load-bearing rules).
+Folder layout, suite-level `__init__.robot` patterns, argument files, secrets, test data, observability beyond `report.html`, CI/CD skeletons, container guidance, tooling config, CLI options worth knowing. Load when scaffolding a project, adding a CI stage, hardening a leak path, or auditing artifact retention. Cross-refs: `tags.md` (pre-commit validator), `parallel-and-flake.md` (Pabot artifacts, retry policy), `listeners-and-hooks.md` (evidence-capture), `../SKILL.md` (load-bearing rules), `rebot.md` (post-processing), `dashboard.md` (trend visualization).
 
 ## Folder layout
 
@@ -158,8 +158,9 @@ Where data lives, how it's classified, how parallel workers stay isolated.
 Default RF outputs (`output.xml`, `log.html`, `report.html`) cover small-suite needs. For shared visibility, evidence retention, and large-scale parallelism:
 
 - **`output.xml` consumption pipelines** — Allure (`robotframework-allure`) for stakeholder reports; ReportPortal for trend analysis and defect linkage; ELK for structured log ingestion. Full IaC deferred to v2 (backlog V2-4).
+- **`robotframework-dashboard`** — lightweight SQLite-backed run-over-run trend dashboard; the middle ground between raw `report.html` and ReportPortal. See `dashboard.md` for setup, security posture, and decision matrix.
 - **Failure evidence** — screenshot listener on `Run Keyword On Failure`, `Take Screenshot` in teardown, Browser library `--video=on-failure`. Cross-ref `listeners-and-hooks.md`.
-- **Artifact size budget under heavy parallelism** — under 100+ workers, `output.xml` reaches hundreds of MB and `log.html` becomes unviewable. Mitigations: `--removekeywords passed` (drops passed-keyword detail), `--flattenkeywords name:Wait Until Keyword Succeeds` (collapses retry noise), `--splitlog` (>10MB chunks).
+- **Artifact size budget under heavy parallelism** — under 100+ workers, `output.xml` reaches hundreds of MB and `log.html` becomes unviewable. Full slimming recipes — `--removekeywords` / `--flattenkeywords` / `--splitlog`, order-of-operations, and the secret-leak post-hoc mitigation framing — in `rebot.md` §Slimming oversized output.
 - **Retention policy** — `output.xml` 90 days, `log.html` 30, screenshots 14, videos only on failure. Override per regulatory context (cross-ref `compliance-stub.md`).
 - **Custom listeners** — capture API responses, network logs, assertion deltas into a per-test evidence bundle. Cross-ref `listeners-and-hooks.md`.
 

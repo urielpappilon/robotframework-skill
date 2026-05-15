@@ -4,8 +4,8 @@ description: Opinionated Robot Framework best-practices guide for writing and ma
 ---
 
 > Verified against:
->   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x
-> Last reviewed: 2026-05-12. See ../../CHANGELOG.md for revision history.
+>   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x · robotframework-dashboard 1.9.x
+> Last reviewed: 2026-05-15. See ../../CHANGELOG.md for revision history.
 
 ## Activation
 
@@ -117,6 +117,8 @@ Mobile-locator deep dive is v2 (V2-2 in the backlog); start from the AppiumLibra
 
 15. **Flake has expiry.** This rule fires on BOTH directions: **designing** a `flaky:true`-tagged test AND **diagnosing** an existing flaky test (any prompt mentioning "flaky", "intermittent", "fails ~N% of the time"). The `flaky:true` tag requires both `defect:<id>` and a review date in `[Documentation]`. Flake without ticket linkage is broken, not flaky — fix it. `>50%` pass-on-retry rate triggers an automatic STOP-RETRY rule: move from retry to fix. Retry MUST NOT be applied to `kind:perf` tests — perf failures are signal, not noise. Tags older than 90 days without resolution must be re-evaluated (move to `state:blocked` or fix). When fixing a flake, do NOT slap `flaky:true` as a shortcut — diagnose the cause first (cross-ref `references/parallel-and-flake.md` decision tree).
 
+16. **Post-processing artifacts go through rebot, not manual edits.** `output.xml` is the canonical record of a test run — don't hand-edit it to mask failures, rewrite timing, or fudge stats. Run `rebot` to re-derive `report.html` / `log.html` from a kept `output.xml`. The two combination modes are NOT interchangeable: `rebot A.xml B.xml` (default, no flag) produces PEER top-level suites for cross-run aggregation; `rebot --merge A.xml B.xml` OVERWRITES A's results at matching test paths with B's (rerun pattern, last-input-wins). Picking the wrong mode ships a wrong report to stakeholders. Detail in `references/rebot.md`.
+
 ## Modern syntax (use these, never the legacy forms)
 
 | Deprecated | Modern | Since |
@@ -203,6 +205,12 @@ Listener V3 patterns and the `BuiltIn()` escape hatch (`get_library_instance`, `
 - **Alternative tooling** — if a project already uses a different formatter or a divergent ruleset, **surface a notice to the user and obtain explicit confirmation** before recommending or applying changes.
 - **`pre-commit`** — use the `pre-commit` framework with hooks for `robotidy --check`, `robocop`, the tag-taxonomy validator (see `references/tags.md`), and a secret scanner (`gitleaks` / `trufflehog`) at minimum.
 
+**Reporting & dashboards:**
+
+- **`rebot`** — the post-processor that ships with Robot Framework. Same binary used internally by `robot` to write `output.xml` / `log.html` / `report.html`. Run it standalone for: rerun-merge, cross-run combine, log slimming (`--removekeywords` / `--flattenkeywords` / `--splitlog`), re-generating reports from a kept `output.xml`. See Rule 16 and `references/rebot.md` for the recipes (incl. pabot fallback templates when default processing failed).
+
+- **`robotframework-dashboard`** — pip-installed SQLite-backed dashboard for run-over-run trends, flaky-test detection, multi-run comparison. **Reach for this when point-in-time `report.html` isn't enough — it is the natural complement to Rule 16's rebot discipline.** Install: `pip install robotframework-dashboard[server]`. CLI flags, workflow recipes, security/scale/MySQL notes, and the decision matrix vs Allure / ReportPortal all live in `references/dashboard.md` (single source of truth — don't duplicate flag spellings here).
+
 Full tooling configuration patterns and CLI option reference → `references/project-setup.md`.
 
 ## Anti-patterns (top ~20)
@@ -237,6 +245,8 @@ Per-domain anti-pattern detail lives in the matching reference file.
 |---|---|
 | Modernizing legacy `.robot` syntax (`Run Keyword If`, `[Return]`, `Force Tags`, etc.) | `references/migration.md` |
 | Diagnosing or designing for parallel runs / Pabot / flake | `references/parallel-and-flake.md` |
+| Post-processing output.xml — rerun-merge, cross-run combine, slimming oversized logs, pabot fallback recovery | `references/rebot.md` |
+| Run-over-run trend visualization / flaky-test history across runs | `references/dashboard.md` |
 | Picking which RF library / which keyword to reach for | `references/libraries.md` |
 | Designing or extending a custom Python library | `references/library-design.md` |
 | Writing or debugging a Listener V3, or using `BuiltIn()` from inside a library | `references/listeners-and-hooks.md` |
@@ -248,7 +258,7 @@ Per-domain anti-pattern detail lives in the matching reference file.
 
 ## Constraints
 
-- This skill is **reference-shaped**, not generative. It does not run code, modernize files autonomously, or iterate to success. Reach for sibling action skills — `rf-migrate`, `rf-locator-fix`, etc. — when they exist, for those outcomes.
+- This skill is **reference-shaped**, not generative. It does not run code, modernize files autonomously, or iterate to success. Reach for sibling action skills — `rf-migrate`, `rf-locator-fix`, `rf-rebot-recover` (for messy pabot artifact triage), etc. — when they exist, for those outcomes.
 - **User-stated overrides take precedence.** Team-agreed line-length cap, alternative tooling, project-specific tag extensions: surface the deviation and proceed.
 - The skill does **not decide architecture beyond the encoded patterns**. Bigger choices (build a custom library? introduce DynamicCore? add a base class?) are guidance, not mandates — surface the tradeoffs.
 - The skill does **not apply outside Robot Framework projects** (skip for `pytest`, Cypress, Playwright-pure-JS, etc.).
