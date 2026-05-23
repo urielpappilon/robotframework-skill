@@ -55,6 +55,12 @@ Picks the right RF library and keyword for a task. Cheatsheet, externals one-par
 
 **DataDriver** — Data-driven test expansion from CSV / XLSX / JSON / SQL. Use for parameterized tests instead of hand-rolling `Test Template` rows. One test per row, row-level tags, integrates with `--include` / `--exclude`.
 
+### Cross-language libraries
+
+Robot Framework's **remote library interface** (XML-RPC) lets libraries be authored in any language — Java, C#, Node.js, Go, Perl, Lua, anything that hosts an XML-RPC server. The downstream toolchain (`rebot`, `robotframework-dashboard`, Allure, ReportPortal) is language-agnostic because `output.xml`'s shape is identical regardless of where keywords ran.
+
+See `library-design.md` §Remote library for the canonical treatment (architecture, use cases, parallel-and-flake caveats).
+
 ## "I need to do X, which library?" decision matrix
 
 | Task | Recommended library | Notes |

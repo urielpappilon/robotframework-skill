@@ -157,6 +157,12 @@ Use when keyword execution must run somewhere other than the test runner host. T
 
 Remote is a side track, not a layer. A Remote library can still play any Layer 1–3 role for its consumers; it just runs out of process.
 
+**Cross-language libraries via the remote interface** — the XML-RPC protocol that `Remote` speaks is language-agnostic. A library can be authored in any language that can host an XML-RPC server: **Java, C#, Node.js, Go, Perl, Lua**, anything that implements the standard library-API methods (`get_keyword_names`, `run_keyword`, `get_keyword_arguments`, `get_keyword_documentation`). The `robot` runner calls them transparently as if they were local Python libraries.
+
+This matters for the post-processing toolchain: regardless of where keywords execute, `output.xml`'s shape is identical. `rebot`, `robotframework-dashboard`, Allure, ReportPortal — all downstream tooling is **language-agnostic**. If `Remote` is the right choice for SUT-access reasons (mainframe access, in-process JVM hooks, hardware drivers, .NET COM/Office automation, mobile-platform-specific tooling), the post-processing toolchain just works without modification.
+
+See `parallel-and-flake.md` for module-level state caveats that apply equally to remote libs running in their own processes.
+
 ## Resource vs library decision matrix
 
 | Need | Choose | Why |

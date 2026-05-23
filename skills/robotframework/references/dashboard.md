@@ -37,6 +37,16 @@ pip install robotframework-dashboard[all]       # + listener-integration deps
 
 Pin in `requirements.txt` (e.g. `robotframework-dashboard==1.9.*`) so verification-header drift triggers a deliberate review, not a silent upgrade.
 
+Or via uv (Astral's pip+venv+pyenv replacement; faster, lock-friendly):
+
+```
+uv pip install 'robotframework-dashboard[server]'
+```
+
+Both pip and uv resolve identically — pick whichever your team's Python toolchain standardizes on. The dashboard CLI (`robotdashboard`) and listener template work the same way under either.
+
+> The single quotes around `'robotframework-dashboard[server]'` are zsh-safe: bare brackets are zsh glob characters and will error with `no matches found` outside of bash. Use the quoted form even when the existing pip lines are unquoted — the upstream README's bare-bracket form breaks in default macOS shells.
+
 ## Core workflow: ingest → render → view
 
 ```
@@ -135,6 +145,8 @@ robotdashboard -d robot_results.db -s 0.0.0.0:8443:admin:secret \
 - **Container split**: ingest (`robotdashboard -o ... -d ...`) runs alongside `robot` in the test container; the HTTP server is a separate process with its own lifecycle and security boundary.
 - **Auto-update on upload**: by default the server regenerates the dashboard on every upload/delete. Disable with `--noautoupdate` if write contention or render cost becomes an issue (then use the admin page's "Refresh Dashboard" button manually).
 
+**Listener-mode interaction**: when running `robotdashboard --server` to receive listener-mode POSTs (see §CI Pattern 2), the server is BOTH the result ingest endpoint AND the public-facing dashboard. The same auth/CORS/TLS posture applies — front-door with reverse-proxy + auth in any non-trivial deployment. The listener POST endpoint should NOT be exposed to the public internet without authentication.
+
 ## CI integration patterns
 
 **Pattern 1 — post-run ingest, single-writer consolidator (RECOMMENDED):**
@@ -182,16 +194,65 @@ jobs:
 
 Cache notes: `concurrency: rfdash-ingest` serializes ingest jobs (SQLite single-writer); `restore-keys` falls back to the most recent ref-keyed cache for history continuity. For self-hosted runners with persistent storage, prefer a mounted writable volume to the DB path — `actions/cache` is a github.com fallback.
 
-**Pattern 2 — listener mode (live updates during run):**
+### Pattern 2 — listener-mode (real-time updates via server)
 
-Listener integration is **NOT bundled in the `pip install robotframework-dashboard[all]` wheel** for 1.9.0 — the `robotframework_dashboard` package does not ship a Python listener module. Listener-mode is documented externally and requires a separate install per upstream instructions: <https://marketsquare.github.io/robotframework-dashboard/listener-integration.html>.
+**Architecture**: three roles, mediated by HTTP.
 
-When you do follow the upstream install:
+- **Worker** (one or many) — runs `robot --listener 'robotdashboardlistener.py:host=<host>:port=<port>:tags=<tags>:version=<label>'`. The listener POSTs the gzipped `output.xml` to the server at suite-finalization boundaries (`end_suite` + `output_file`). Realtime feedback is **suite-level**, not per-test — there's no per-test streaming.
+- **Server** — a single long-running `robotdashboard --server` process. Default bind `127.0.0.1:8543`. Sole writer to the SQLite DB; multi-worker contention is serialized at the HTTP layer, NOT at SQLite. This is why **pabot IS compatible** — the listener never touches the DB directly.
+- **Browser** — connects to the same server URL for the live dashboard.
 
-- **Incompatible with pabot**: multi-writer SQLite under parallel workers → file-lock contention + corrupt rows. Listener-mode is single-process only, OR requires per-worker DB sharding (verify upstream).
-- **Never enable for `kind:perf` runs**: ~5-15% per-event wall-time overhead contaminates the measurement (see `perf-boundary.md` and the Rule 15 perf-isolation principle).
+**Listener file source**: the listener template is **NOT shipped with the wheel** (T1 confirmed). Copy it from upstream:
 
-If listener-mode looks too operationally risky, stick with Pattern 1 (post-run ingest); the trend-lag is one CI cycle.
+```
+# Source: https://github.com/marketsquare/robotframework-dashboard/blob/main/example/listener/robotdashboardlistener.py
+curl -fsSL https://raw.githubusercontent.com/marketsquare/robotframework-dashboard/main/example/listener/robotdashboardlistener.py \
+  > robotdashboardlistener.py
+```
+
+Place it at your project root (or somewhere on `PYTHONPATH`) and pass it with `--listener <file-path>:key=value:...`.
+
+**Listener arg form** (per upstream template): the listener is a **file path**, NOT a module reference. Args are `:`-separated `key=value` pairs. Recognized keys (defaults shown):
+
+| Key | Default | Purpose |
+|---|---|---|
+| `host` | `127.0.0.1` | Server hostname |
+| `port` | `8543` | Server port |
+| `protocol` | `http` | `http` or `https` |
+| `sslverify` | `true` | `true`, `false`, or path to CA bundle |
+| `tags` | (none) | Comma-separated run tags |
+| `version` | (none) | Version label for the run (`v1.2.3`) |
+| `uploadlog` | `false` | Also push `log.html` |
+| `output` | (none) | Custom output filename — required for pabot custom `-o` |
+| `limit` | `0` | Max runs in DB, `0` = unlimited |
+| `customfilters` | (none) | Custom filter key=value pairs |
+
+Quote the whole `--listener` argument (the path-with-colons would otherwise be parsed as multiple listeners).
+
+**Canonical recipe** (pabot + listener, with server-readiness probe and perf isolation):
+
+```bash
+# Terminal 1 / sidecar: start the dashboard server (long-running)
+robotdashboard --server default &
+
+# Wait for server to bind. GET / returns 405 until a dashboard HTML exists,
+# so probe with HEAD (-sSI) and accept any HTTP response as proof-of-life.
+until curl -sSI http://127.0.0.1:8543/ >/dev/null 2>&1; do sleep 0.5; done
+
+# Terminal 2 / CI step: pabot with listener + testlevelsplit + perf isolation
+pabot \
+    --testlevelsplit \
+    --listener 'robotdashboardlistener.py:host=127.0.0.1:port=8543:tags=nightly:version=$RUN_LABEL:output=merged.xml' \
+    --exclude kind:perf \
+    -o merged.xml \
+    tests/
+```
+
+`--testlevelsplit` parallelizes at the test level (vs default suite level). The listener's `output=merged.xml` MUST match pabot's `-o merged.xml` for pabot integration to work — listener uses it to find the merged file at end-of-run. `--exclude kind:perf` is mandatory — see §Anti-patterns for why perf + listener are mutually exclusive.
+
+**When to reach for listener-mode**: long-running shared dashboard at a team workstation, always-on kiosk, multi-engineer ad-hoc workflow. **NOT a typical CI fit** — listener requires a persistent server. For CI, Pattern 1 (post-run ingest) remains recommended.
+
+**Trade-offs**: listener gives near-real-time updates (results visible at each suite-finalization boundary; no per-test streaming — see Architecture above); Pattern 1 batches at run-end. Pattern 1 has zero server dependency; Pattern 2 requires a persistent server process. Pick by team workflow.
 
 ## When dashboard vs Allure vs ReportPortal vs raw rebot
 
@@ -219,6 +280,21 @@ Decision matrix framed as questions (not just needs):
 - **Perf-trend workflow** (`kind:perf` runs only): ingest perf outputs into a SEPARATE DB (`robot_results_perf.db`) — never mix with functional-suite trends. Use the dashboard's per-test timing chart to monitor p95/p99 against `perf-boundary.md` §Retune playbook (the "p99 sustains within 80% for 7 days → raise the cap" rule consumes these trend lines).
 - **Sharing dashboard URLs**: when handing a link to a teammate, include filters in the URL (env, date range, test-name pattern) so context travels. Otherwise the link opens to the default view and the receiver doesn't know what to look at.
 - **Offline kiosk / air-gapped dashboard**: pass `--offlinedependencies` to embed Chart.js / Bootstrap locally instead of CDN-loading them — required for environments without outbound internet.
+- **Listener-mode trend dashboard (kiosk)**: run `robotdashboard --server default[:user:pass]` on a team workstation or CI sidecar. Each `robot --listener robotdashboardlistener.py tests/` from any engineer POSTs results live. Team views the always-on dashboard via the served HTTP endpoint. Trade-off: server is a stateful piece of infrastructure (vs Pattern 1's stateless ingest job). See §CI Pattern 2 for the canonical recipe.
+
+## CLI essentials
+
+Optional flags beyond the core ingest/render verbs that earn space in real workflows. Reach for them when the situation matches.
+
+- **`-m/--messageconfig FILE`** — regex-based grouping of failure messages. Aggregates "same root cause, many affected tests" failures into one bucket in the trend view. Reach for it on suites where flake produces clusters of near-identical stacktraces.
+
+- **`-q/--quantity N`** — limit the rendered dashboard to the most recent N runs in trend charts (default `20`). Reach for it when team history is large but the visible view should focus on the past sprint/month.
+
+- **`-z/--timezone <OFFSET>`** — set timeline display timezone. Takes a **UTC offset string only** (e.g. `+02:00`, `-05:00`, `+00:00`) — IANA names like `Europe/Paris` are not documented as supported. Use `--timezone=-05:00` (with `=`) for negative offsets so `-` isn't parsed as a new flag. Default is auto-detected from the machine's local timezone. Reach for it when stakeholders are global and the default UTC timeline reads off-by-a-day for non-UTC audiences.
+
+- **`--offlinedependencies [true|false]`** — bundle Chart.js + Bootstrap into the rendered HTML instead of CDN-loading them. Accepts both forms: bare `--offlinedependencies` (presence flips the default `False` → `True`), OR explicit `--offlinedependencies true` / `--offlinedependencies false`. Reach for environments without outbound internet egress: air-gapped or kiosk viewing, hospital intranets, classified networks, SCIFs, factory-floor kiosks.
+
+- **`--projectversion LABEL`** — tag each ingested run with a project-version label (e.g., `release-2026.05`). Reach for it on multi-release histories where you want to filter / compare by release line in the dashboard UI. Cannot be mixed with `version_*` tags on the same run.
 
 ## Anti-patterns
 
@@ -226,9 +302,10 @@ Decision matrix framed as questions (not just needs):
 
 - Manually editing the SQLite DB (schema evolves; use CLI / API).
 - Hosting the SQLite DB on a network share with multiple writers (file locks bite; use MySQL via `-c/--databaseclass` or a single-writer-consolidator architecture).
-- Listener mode under pabot (multi-writer SQLite contention).
-- Listener mode for runs containing `kind:perf` tests (5-15% per-event overhead contaminates measurement).
-- Assuming `pip install robotframework-dashboard[all]` provides listener integration — it doesn't (verified 1.9.0). Follow the upstream listener-integration.html instructions for the actual install.
+- Running the listener without a running `robotdashboard --server` process — the listener will fail silently to POST results. Verify the server is reachable (`curl -sSI http://127.0.0.1:8543/` or your configured bind) before starting the run; use a `until curl -sSI http://127.0.0.1:8543/ >/dev/null 2>&1; do sleep 0.5; done` loop in CI. Use **HEAD (`-sSI`), not `-sf`** — `GET /` returns 405 until a dashboard HTML exists in cwd, so `-sf` would never resolve.
+- Using listener-mode for one-shot CI runs where Pattern 1 (post-run ingest) would be simpler and stateless. Listener-mode is for persistent dashboards, not ephemeral CI.
+- Passing `--listener robotdashboardlistener` (module form) or omitting the colon-separated args — the listener is a **file path** (`robotdashboardlistener.py`), not a Python module reference. Arg form is `'robotdashboardlistener.py:key=value:key=value'`, quoted to protect the embedded colons from being parsed as multiple listeners.
+- Combining `kind:perf` tests with listener-mode — the per-event POST overhead (5-15%) contaminates timing measurements. **Mutually exclusive — full stop.** Use `--exclude kind:perf` in any listener-mode invocation; run perf separately under Pattern 1 with no listener.
 - Exposing the `-s/--server` HTTP service to the public internet without auth and TLS — defaults are unauthenticated. Pair `host:port:user:pass` with `--ssl-certfile`/`--ssl-keyfile`, or front-door with a reverse proxy.
 - Passing `-g`, `-l`, or `--noautoupdate` expecting it to ENABLE the behavior — these are presence-only-flip flags whose default is True; flag presence DISABLES (counterintuitive argparse design — read `--help` carefully).
 - `actions/cache` on a writable SQLite DB across parallel matrix jobs (last-writer-wins; concurrent writes corrupt — use the single-consolidator pattern with a `concurrency:` key).
