@@ -20,7 +20,7 @@ Same dashboard, different default views — surface this table early so non-impl
 |---|---|---|
 | Engineer        | Flaky-test table, latest-run drill | "Is my fix sticking? What's flaky?"                 |
 | Automation QA   | Multi-run compare, history         | "Did the new pipeline change behavior?"             |
-| Manual QA       | Latest pass/fail by tag/env        | "Is this build worth my regression hours?"          |
+| Manual QA       | Latest pass/fail by tag/env + listener-mode kiosk view (see [`listeners-and-hooks.md`](listeners-and-hooks.md#off-the-shelf-listeners)) | "Is this build worth my regression hours?"          |
 | QA lead         | Weekly trend chart                 | "Is the regression suite stable enough to release?" |
 | Release manager | Multi-env compare, last N runs     | "Same red across both envs, or env-specific?"       |
 | BA / product    | Tag/epic-filtered trend            | "Is the area I care about regressing?"              |
@@ -123,6 +123,68 @@ sqlite3 robot_results.db ".backup /backups/dash-$(date +%H).db"
 
 - For MySQL: `mysqldump` on a 1-hour schedule, retention by tier.
 
+### Schema reference (read-only analysis + escape hatch)
+
+4 tables, all keyed by `run_start TEXT`. Use this for both ad-hoc read-only analysis AND write-side cleanup when the `-r/--removeruns` CLI path doesn't fit the job (e.g., needing to compute a JOIN before deleting).
+
+| Table | Key | Granularity | Notable columns |
+|---|---|---|---|
+| `runs` | `run_start` | One row per ingested `output.xml` | `full_name`, `name`, `total/passed/failed/skipped` (counts), `elapsed_s`, `start_time`, `tags`, `path`, `project_version` |
+| `suites` | `(run_start, id)` | One row per suite under that run | `full_name`, `total/passed/failed/skipped`, `elapsed_s`, `start_time`, `id` (e.g. `s1`) |
+| `tests` | `(run_start, id)` | One row per test under that suite | `full_name`, `passed/failed/skipped` (mutex 1/0), `elapsed_s`, `start_time`, `message` (failure message), `tags`, `id` (e.g. `s1-t1`) |
+| `keywords` | `(run_start, name, owner)` | **AGGREGATED** per unique (keyword name, source library) per run — NOT per-call | `times_run`, `total_time_s`, `average_time_s`, `min_time_s`, `max_time_s`, `passed/failed/skipped` (aggregate counts), `owner` (e.g. `BuiltIn`, `SeleniumLibrary`) |
+
+**Schema verified against `robotframework-dashboard 1.9.0` (T1 venv 2026-05-24).** No FK cascade declared; manual cascade-delete order is `keywords` → `tests` → `suites` → `runs`.
+
+**Timing-column precision**: stored as `TEXT` decimal seconds (e.g., `"0.015"`, `"0.0"`). `start_time` is full datetime with microsecond resolution (e.g., `"2026-05-24 21:01:36.131385"`). Effective duration resolution observed: millisecond (3 decimal places). For sub-millisecond perf analysis, instrument outside the dashboard.
+
+**Read-only analysis example** — flake rate per test across recent runs:
+
+```sql
+SELECT name AS test_name,
+       COUNT(*) FILTER (WHERE failed=1) AS fails,
+       COUNT(*) AS total,
+       ROUND(COUNT(*) FILTER (WHERE failed=1) * 1.0 / COUNT(*), 3) AS flake_rate
+  FROM tests
+ WHERE run_start > '2026-05-01'
+ GROUP BY name
+HAVING fails > 0
+ ORDER BY flake_rate DESC, total DESC;
+```
+
+**Keyword performance trend example** — slowest keywords by average call duration (note: `keywords` is per-run aggregated, so a JOIN to `runs` filters by recency):
+
+```sql
+SELECT k.name, k.owner,
+       ROUND(AVG(CAST(k.average_time_s AS REAL)), 4) AS avg_s_across_runs,
+       SUM(CAST(k.times_run AS INTEGER)) AS total_calls
+  FROM keywords k JOIN runs r ON k.run_start = r.run_start
+ WHERE r.start_time > '2026-05-01'
+ GROUP BY k.name, k.owner
+HAVING total_calls > 100
+ ORDER BY avg_s_across_runs DESC
+ LIMIT 20;
+```
+
+**Write-side cleanup recipe** — cascade-delete a run cleanly. Use `BEGIN IMMEDIATE` (not bare `BEGIN`) to acquire the write lock up-front and fail fast if `robotdashboard --server` is holding it. Stop the server first if it is.
+
+```sql
+BEGIN IMMEDIATE;
+DELETE FROM keywords WHERE run_start = '2026-05-20 17:11:00';
+DELETE FROM tests    WHERE run_start = '2026-05-20 17:11:00';
+DELETE FROM suites   WHERE run_start = '2026-05-20 17:11:00';
+DELETE FROM runs     WHERE run_start = '2026-05-20 17:11:00';
+COMMIT;
+VACUUM;  -- on large DBs (>500MB) VACUUM can take minutes and locks the DB —
+         -- schedule during a maintenance window or use --novacuum posture
+```
+
+**Windows / shell-portability**: place the SQL in a file (`cleanup.sql`) and invoke `sqlite3 <db> < cleanup.sql` rather than inline heredoc (PowerShell quoting differs).
+
+**When this is preferable to `-r/--removeruns`**: the CLI handles index/run_start/alias/tag/limit deletion well, but anything requiring a JOIN or computed predicate (e.g., "delete all keyword rows where avg_time_s > 5 across recent runs") lives in SQL.
+
+Cross-ref: §Backup / RPO posture (use `sqlite3 .backup`, not `cp`).
+
 ## Server-mode posture
 
 `-s/--server` starts an HTTP webserver with an admin page and API. Forms:
@@ -143,9 +205,28 @@ robotdashboard -d robot_results.db -s 0.0.0.0:8443:admin:secret \
 
 - **Production posture**: never expose bare HTTP to the public internet. Either pair `-s host:port:user:pass` with `--ssl-certfile`/`--ssl-keyfile`, or front-door with a reverse proxy (nginx + oauth2-proxy / TLS termination). Cross-ref `project-setup.md` §Container/Docker.
 - **Container split**: ingest (`robotdashboard -o ... -d ...`) runs alongside `robot` in the test container; the HTTP server is a separate process with its own lifecycle and security boundary.
-- **Auto-update on upload**: by default the server regenerates the dashboard on every upload/delete. Disable with `--noautoupdate` if write contention or render cost becomes an issue (then use the admin page's "Refresh Dashboard" button manually).
+- **Auto-update on upload**: by default the server regenerates the dashboard on every upload/delete. Disable with `--noautoupdate` (or `--noautoupdate true` — both forms work per T1 verification against 1.9.0) if write contention or render cost becomes an issue (then use the admin page's "Refresh Dashboard" button manually). See §Anti-patterns for the broader boolean-flag arg-form rule.
 
-**Listener-mode interaction**: when running `robotdashboard --server` to receive listener-mode POSTs (see §CI Pattern 2), the server is BOTH the result ingest endpoint AND the public-facing dashboard. The same auth/CORS/TLS posture applies — front-door with reverse-proxy + auth in any non-trivial deployment. The listener POST endpoint should NOT be exposed to the public internet without authentication.
+Listener-mode interaction (how workers POST results to a running server) is documented in [`listeners-and-hooks.md` §Off-the-shelf listeners → `robotdashboardlistener.py`](listeners-and-hooks.md#robotdashboardlistenerpy).
+
+### Debugging a blank dashboard
+
+**SYMPTOMS**: dashboard page loads but charts are blank / "Loading..." never resolves / devtools console silent. Two distinct sub-symptoms route to two fixes:
+
+- **Overview tab blank but other tabs load** → project-name CSS-meta issue (see §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names").
+- **All tabs blank** → most commonly opened via `file://`. The dashboard JS uses `fetch()` / module imports that browsers refuse on `file://` for CORS / module-loading reasons — the page loads but JS no-ops with errors suppressed by browser security policy.
+
+**FIX**:
+
+1. **If `robotdashboard --server` is already running**, use it: `http://127.0.0.1:8543/`. The embedded server handles MIME / CORS correctly.
+2. **No server but Python available**: serve via http.server.
+   - macOS / Linux: `python3 -m http.server 8080 --directory <dashboard-output-dir>`
+   - Windows: `py -m http.server 8080 --directory <dashboard-output-dir>` (Python 3.8+; for older or no Python, see step 3).
+3. **No Python**: use any static HTTP server you have — `npx http-server <dir>`, VSCode "Live Server" extension, IIS / Apache / nginx — anything that serves over HTTP. Or ask your automation engineer to host the dashboard.
+
+Then open browser devtools → Console. Real errors (404s, JSON parse failures, missing data files, CSS-selector syntax errors) become visible.
+
+(Empirical reproduction of the `file://` JS-failure deferred to v0.1.9 D22; the behavior described above is the documented browser security model and matches the 2026-05-20 field report.)
 
 ## CI integration patterns
 
@@ -196,63 +277,7 @@ Cache notes: `concurrency: rfdash-ingest` serializes ingest jobs (SQLite single-
 
 ### Pattern 2 — listener-mode (real-time updates via server)
 
-**Architecture**: three roles, mediated by HTTP.
-
-- **Worker** (one or many) — runs `robot --listener 'robotdashboardlistener.py:host=<host>:port=<port>:tags=<tags>:version=<label>'`. The listener POSTs the gzipped `output.xml` to the server at suite-finalization boundaries (`end_suite` + `output_file`). Realtime feedback is **suite-level**, not per-test — there's no per-test streaming.
-- **Server** — a single long-running `robotdashboard --server` process. Default bind `127.0.0.1:8543`. Sole writer to the SQLite DB; multi-worker contention is serialized at the HTTP layer, NOT at SQLite. This is why **pabot IS compatible** — the listener never touches the DB directly.
-- **Browser** — connects to the same server URL for the live dashboard.
-
-**Listener file source**: the listener template is **NOT shipped with the wheel** (T1 confirmed). Copy it from upstream:
-
-```
-# Source: https://github.com/marketsquare/robotframework-dashboard/blob/main/example/listener/robotdashboardlistener.py
-curl -fsSL https://raw.githubusercontent.com/marketsquare/robotframework-dashboard/main/example/listener/robotdashboardlistener.py \
-  > robotdashboardlistener.py
-```
-
-Place it at your project root (or somewhere on `PYTHONPATH`) and pass it with `--listener <file-path>:key=value:...`.
-
-**Listener arg form** (per upstream template): the listener is a **file path**, NOT a module reference. Args are `:`-separated `key=value` pairs. Recognized keys (defaults shown):
-
-| Key | Default | Purpose |
-|---|---|---|
-| `host` | `127.0.0.1` | Server hostname |
-| `port` | `8543` | Server port |
-| `protocol` | `http` | `http` or `https` |
-| `sslverify` | `true` | `true`, `false`, or path to CA bundle |
-| `tags` | (none) | Comma-separated run tags |
-| `version` | (none) | Version label for the run (`v1.2.3`) |
-| `uploadlog` | `false` | Also push `log.html` |
-| `output` | (none) | Custom output filename — required for pabot custom `-o` |
-| `limit` | `0` | Max runs in DB, `0` = unlimited |
-| `customfilters` | (none) | Custom filter key=value pairs |
-
-Quote the whole `--listener` argument (the path-with-colons would otherwise be parsed as multiple listeners).
-
-**Canonical recipe** (pabot + listener, with server-readiness probe and perf isolation):
-
-```bash
-# Terminal 1 / sidecar: start the dashboard server (long-running)
-robotdashboard --server default &
-
-# Wait for server to bind. GET / returns 405 until a dashboard HTML exists,
-# so probe with HEAD (-sSI) and accept any HTTP response as proof-of-life.
-until curl -sSI http://127.0.0.1:8543/ >/dev/null 2>&1; do sleep 0.5; done
-
-# Terminal 2 / CI step: pabot with listener + testlevelsplit + perf isolation
-pabot \
-    --testlevelsplit \
-    --listener 'robotdashboardlistener.py:host=127.0.0.1:port=8543:tags=nightly:version=$RUN_LABEL:output=merged.xml' \
-    --exclude kind:perf \
-    -o merged.xml \
-    tests/
-```
-
-`--testlevelsplit` parallelizes at the test level (vs default suite level). The listener's `output=merged.xml` MUST match pabot's `-o merged.xml` for pabot integration to work — listener uses it to find the merged file at end-of-run. `--exclude kind:perf` is mandatory — see §Anti-patterns for why perf + listener are mutually exclusive.
-
-**When to reach for listener-mode**: long-running shared dashboard at a team workstation, always-on kiosk, multi-engineer ad-hoc workflow. **NOT a typical CI fit** — listener requires a persistent server. For CI, Pattern 1 (post-run ingest) remains recommended.
-
-**Trade-offs**: listener gives near-real-time updates (results visible at each suite-finalization boundary; no per-test streaming — see Architecture above); Pattern 1 batches at run-end. Pattern 1 has zero server dependency; Pattern 2 requires a persistent server process. Pick by team workflow.
+Listener-mode integration moved to [`listeners-and-hooks.md` §Off-the-shelf listeners → `robotdashboardlistener.py`](listeners-and-hooks.md#robotdashboardlistenerpy). Pattern 1 (single-writer consolidator) remains here.
 
 ## When dashboard vs Allure vs ReportPortal vs raw rebot
 
@@ -275,22 +300,29 @@ Decision matrix framed as questions (not just needs):
 ## Common workflows
 
 - **Nightly trend** (most common): ingest each CI run into a shared DB; serve via GitHub Pages or an internal HTTP host. Front-door with auth for any non-toy team.
+- **Pin `robot --name <Project>` for stable trend identity**. The Overview tab uses the project name as a CSS selector; names with CSS metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) silently break it (field-confirmed against 1.9.x; Unicode letters/digits are fine if no metacharacters per CSS Selectors Level 3 §10.2). Use kebab-case or snake_case (`my-suite-name`); select tests via `--include` / `--suite` rather than encoding them into the project name. See also §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names."
 - **Flaky-test triage**: filter by test name + date range; the tool surfaces tests with mixed pass/fail history. Then walk through `parallel-and-flake.md` §Flake decision tree — the dashboard is the *historical* lens; the decision tree is the *per-test* triage path. When triage settles on a defect, file with the `defect:<id>` convention from `tags.md`.
 - **Multi-env comparison**: ingest staging + prod outputs into the same DB. Disambiguate via per-run tags (`-o output.xml:staging` / `-o output.xml:prod`) or `--projectversion=staging-1.2.3` so the dashboard's filter separates them. Without env disambiguation, overlapping test names confuse the UI.
-- **Perf-trend workflow** (`kind:perf` runs only): ingest perf outputs into a SEPARATE DB (`robot_results_perf.db`) — never mix with functional-suite trends. Use the dashboard's per-test timing chart to monitor p95/p99 against `perf-boundary.md` §Retune playbook (the "p99 sustains within 80% for 7 days → raise the cap" rule consumes these trend lines).
+- **Perf-trend workflow** (`kind:perf` runs only): ingest perf outputs into a SEPARATE DB (`robot_results_perf.db`) — never mix with functional-suite trends. Use the dashboard's per-test timing chart to monitor p95/p99 against `perf-boundary.md` §Retune playbook (the "p99 sustains within 80% for 7 days → raise the cap" rule consumes these trend lines) (see [`listeners-and-hooks.md` §Anti-patterns "Listener + perf measurement"](listeners-and-hooks.md#anti-patterns) for why perf and listener share no run).
 - **Sharing dashboard URLs**: when handing a link to a teammate, include filters in the URL (env, date range, test-name pattern) so context travels. Otherwise the link opens to the default view and the receiver doesn't know what to look at.
 - **Offline kiosk / air-gapped dashboard**: pass `--offlinedependencies` to embed Chart.js / Bootstrap locally instead of CDN-loading them — required for environments without outbound internet.
-- **Listener-mode trend dashboard (kiosk)**: run `robotdashboard --server default[:user:pass]` on a team workstation or CI sidecar. Each `robot --listener robotdashboardlistener.py tests/` from any engineer POSTs results live. Team views the always-on dashboard via the served HTTP endpoint. Trade-off: server is a stateful piece of infrastructure (vs Pattern 1's stateless ingest job). See §CI Pattern 2 for the canonical recipe.
+- For listener-driven kiosk / trend-dashboard workflows, see [`listeners-and-hooks.md` §Off-the-shelf listeners → `robotdashboardlistener.py`](listeners-and-hooks.md#robotdashboardlistenerpy).
 
 ## CLI essentials
 
 Optional flags beyond the core ingest/render verbs that earn space in real workflows. Reach for them when the situation matches.
 
+- **`-j/--forcejsonconfig [true|false]`** — force the provided `--jsonconfig` to override the browser localStorage cache. Accepts both forms: bare `--forcejsonconfig` (presence flips the default `False` → `True`), OR explicit `--forcejsonconfig true|false`. Reach for it when editing the JSON config between runs and the browser-cached settings are stale.
+
 - **`-m/--messageconfig FILE`** — regex-based grouping of failure messages. Aggregates "same root cause, many affected tests" failures into one bucket in the trend view. Reach for it on suites where flake produces clusters of near-identical stacktraces.
 
 - **`-q/--quantity N`** — limit the rendered dashboard to the most recent N runs in trend charts (default `20`). Reach for it when team history is large but the visible view should focus on the past sprint/month.
 
+- **`-t/--dashboardtitle <STRING>`** — set a custom dashboard HTML title (default: `Robot Framework Dashboard - <timestamp>`). Reach for it on branded / multi-team kiosks where the team or product name should appear in the browser tab.
+
 - **`-z/--timezone <OFFSET>`** — set timeline display timezone. Takes a **UTC offset string only** (e.g. `+02:00`, `-05:00`, `+00:00`) — IANA names like `Europe/Paris` are not documented as supported. Use `--timezone=-05:00` (with `=`) for negative offsets so `-` isn't parsed as a new flag. Default is auto-detected from the machine's local timezone. Reach for it when stakeholders are global and the default UTC timeline reads off-by-a-day for non-UTC audiences.
+
+- **`--novacuum [true|false]`** — skip the post-ingest SQLite `VACUUM` step. Accepts both forms (presence flips `False` → `True`). Reach for it on large historical DBs (>500MB) where `VACUUM` dominates ingest time; downside is bloat over many runs without compaction.
 
 - **`--offlinedependencies [true|false]`** — bundle Chart.js + Bootstrap into the rendered HTML instead of CDN-loading them. Accepts both forms: bare `--offlinedependencies` (presence flips the default `False` → `True`), OR explicit `--offlinedependencies true` / `--offlinedependencies false`. Reach for environments without outbound internet egress: air-gapped or kiosk viewing, hospital intranets, classified networks, SCIFs, factory-floor kiosks.
 
@@ -302,14 +334,14 @@ Optional flags beyond the core ingest/render verbs that earn space in real workf
 
 - Manually editing the SQLite DB (schema evolves; use CLI / API).
 - Hosting the SQLite DB on a network share with multiple writers (file locks bite; use MySQL via `-c/--databaseclass` or a single-writer-consolidator architecture).
-- Running the listener without a running `robotdashboard --server` process — the listener will fail silently to POST results. Verify the server is reachable (`curl -sSI http://127.0.0.1:8543/` or your configured bind) before starting the run; use a `until curl -sSI http://127.0.0.1:8543/ >/dev/null 2>&1; do sleep 0.5; done` loop in CI. Use **HEAD (`-sSI`), not `-sf`** — `GET /` returns 405 until a dashboard HTML exists in cwd, so `-sf` would never resolve.
-- Using listener-mode for one-shot CI runs where Pattern 1 (post-run ingest) would be simpler and stateless. Listener-mode is for persistent dashboards, not ephemeral CI.
-- Passing `--listener robotdashboardlistener` (module form) or omitting the colon-separated args — the listener is a **file path** (`robotdashboardlistener.py`), not a Python module reference. Arg form is `'robotdashboardlistener.py:key=value:key=value'`, quoted to protect the embedded colons from being parsed as multiple listeners.
-- Combining `kind:perf` tests with listener-mode — the per-event POST overhead (5-15%) contaminates timing measurements. **Mutually exclusive — full stop.** Use `--exclude kind:perf` in any listener-mode invocation; run perf separately under Pattern 1 with no listener.
 - Exposing the `-s/--server` HTTP service to the public internet without auth and TLS — defaults are unauthenticated. Pair `host:port:user:pass` with `--ssl-certfile`/`--ssl-keyfile`, or front-door with a reverse proxy.
-- Passing `-g`, `-l`, or `--noautoupdate` expecting it to ENABLE the behavior — these are presence-only-flip flags whose default is True; flag presence DISABLES (counterintuitive argparse design — read `--help` carefully).
+- **Misreading boolean-flag arg-forms** — every boolean flag in `robotdashboard --help` accepts BOTH forms: bare `--flag` (presence flips the default) AND explicit `--flag true|false`. The trap is the DEFAULT direction (read `--help` for each):
+  - Flags defaulting **True** (passing the flag DISABLES): `-g/--generatedashboard`, `-l/--listruns`. **Counterintuitive** — `-l` reads like "enable list" but means "do NOT list."
+  - Flags defaulting **False** (passing the flag ENABLES — standard semantics): `-u/--uselogs`, `--noautoupdate`, `--offlinedependencies`, `--novacuum`, `-j/--forcejsonconfig`. Double-negative names (`--no*`) mean "presence ENABLES the no-behavior" (i.e., disables the underlying thing — `--noautoupdate` disables auto-regen).
+- **Believing the old "presence-only-flip" claim** — earlier versions of this doc framed these flags as presence-only. Verified against `robotdashboard 1.9.0` (2026-05-24): ALL boolean flags accept the explicit `true|false` form too. If a CI script previously avoided explicit values because of the old framing, you can simplify.
 - `actions/cache` on a writable SQLite DB across parallel matrix jobs (last-writer-wins; concurrent writes corrupt — use the single-consolidator pattern with a `concurrency:` key).
 - Mixing perf-trend and functional-trend data in one DB.
+- **Ingesting runs with CSS-meta or whitespace in project names** — SYMPTOM: Overview tab is blank with no console error under `file://` (other tabs load fine). Under HTTP (see §Debugging a blank dashboard), the console shows a CSS-selector syntax error. CAUSE: `robot --name "QA Suite (Smoke)"` writes a `run_start`-keyed row, but the Overview-tab JS uses the name as a CSS selector and the metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) break it. Unicode letters/digits are fine if no metacharacters (per CSS Selectors Level 3 §10.2; empirical verification deferred to v0.1.9). FIX: pin `robot --name <kebab-or-snake-case>`; select via `--include` / `--suite` for disambiguation. **What to file**: report the exact project name + URL + browser-console screenshot to your automation engineer; don't file as "dashboard is broken."
 
 **Consumer concerns** (QA / BA / stakeholder):
 

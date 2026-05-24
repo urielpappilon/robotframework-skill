@@ -5,7 +5,7 @@ description: Opinionated Robot Framework best-practices guide for writing and ma
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x · robotframework-dashboard 1.9.x
-> Last reviewed: 2026-05-16. See ../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-24. See ../../CHANGELOG.md for revision history.
 
 ## Activation
 
@@ -249,7 +249,8 @@ Per-domain anti-pattern detail lives in the matching reference file.
 | Run-over-run trend visualization / flaky-test history across runs | `references/dashboard.md` |
 | Picking which RF library / which keyword to reach for | `references/libraries.md` |
 | Designing or extending a custom Python library | `references/library-design.md` |
-| Writing or debugging a Listener V3, or using `BuiltIn()` from inside a library | `references/listeners-and-hooks.md` |
+| Writing or debugging a Listener V3 (authoring patterns A–D inc. Compliance / audit-trail), or using `BuiltIn()` from inside a library | `references/listeners-and-hooks.md` |
+| Configuring off-the-shelf listener-mode CI (robotdashboard, ReportPortal, Allure, TestRail / Xray / Zephyr) | `references/listeners-and-hooks.md` §Off-the-shelf listeners |
 | Choosing or fixing locators (UI tests), incl. shadow DOM / iframes / a11y | `references/locators.md` |
 | Designing a tag taxonomy or auditing existing tags | `references/tags.md` |
 | Project layout, secrets, test data, observability, CI/CD, Docker, CLI options | `references/project-setup.md` |
