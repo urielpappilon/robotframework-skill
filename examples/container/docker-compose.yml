@@ -1,0 +1,44 @@
+services:
+  rfdash-server:
+    build: .
+    image: local/rfdash:1.9.0
+    container_name: rfdash-server
+    ports:
+      - "8543:8543"
+    volumes:
+      - db-volume:/data
+    # Health is governed by the Dockerfile HEALTHCHECK above
+
+  rf-worker:
+    image: local/rfdash:1.9.0   # Same image; different command
+    depends_on:
+      rfdash-server:
+        condition: service_healthy   # Closes "Listener with no running server" anti-pattern
+    volumes:
+      - ./tests:/tests:ro
+      - ./output:/output   # Host bind-mount so output XML lands on the host for CI artifact upload
+    # NOTE: host=rfdash-server (service name) — NOT host=127.0.0.1.
+    # 127.0.0.1 inside the worker container resolves to the WORKER's loopback,
+    # not the rfdash-server. This closes the network-topology anti-pattern
+    # documented in skill/v0.1.8 listeners-and-hooks.md.
+    # Listener path is ABSOLUTE because the file is baked at /opt/listener/ and
+    # WORKDIR is /home/rfdash — bare filename wouldn't resolve.
+    command:
+      - "pabot"
+      - "--testlevelsplit"     # Test-level parallelism; multiplies Suite Setup
+                                # records per test (one per worker). For audit-
+                                # trail per-suite-once semantics, use default
+                                # suite-level split — see parallel-and-flake.md.
+      - "--listener"
+      - "/opt/listener/robotdashboardlistener.py:host=rfdash-server:port=8543:tags=ci:output=/output/merged.xml"
+      - "-o"
+      - "/output/merged.xml"
+      - "--outputdir"
+      - "/output"
+      - "/tests/"
+    # Path-consistency rule: listener output=, pabot -o, and --outputdir MUST
+    # all reference the same absolute path under the shared /output volume.
+    # If you change --outputdir, update both -o AND the listener output= arg.
+
+volumes:
+  db-volume:

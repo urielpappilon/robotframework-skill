@@ -209,6 +209,27 @@ robotdashboard -d robot_results.db -s 0.0.0.0:8443:admin:secret \
 
 Listener-mode interaction (how workers POST results to a running server) is documented in [`listeners-and-hooks.md` §Off-the-shelf listeners → `robotdashboardlistener.py`](listeners-and-hooks.md#robotdashboardlistenerpy).
 
+### Container deployment
+
+For a containerized `robotdashboard --server` deployment with a paired pabot worker, see [`examples/container/`](../../../examples/container/). Source-of-truth files:
+
+- [`examples/container/Dockerfile`](../../../examples/container/Dockerfile) — pinned `python:3.12.7-slim-bookworm`, bakes `robotdashboardlistener.py` at build time from upstream `v1.9.0` tag, non-root user, HEALTHCHECK on `:8543`, named volume at `/data` for SQLite. Binds the server to `0.0.0.0:8543` (NOT `default`/`127.0.0.1`) so the published port is reachable from outside the container.
+- [`examples/container/docker-compose.yml`](../../../examples/container/docker-compose.yml) — two services: `rfdash-server` (the dashboard) + `rf-worker` (RF + pabot + listener). Worker uses `depends_on: rfdash-server: condition: service_healthy` to close the "Listener with no running server" anti-pattern. Worker addresses the server via service name `host=rfdash-server` — NOT `host=127.0.0.1` (loopback inside the worker container does not reach the server). The `--listener` path is absolute (`/opt/listener/robotdashboardlistener.py`) because WORKDIR `/home/rfdash` wouldn't resolve a bare filename.
+
+Excerpt (Dockerfile, abridged — see file for full):
+
+```dockerfile
+FROM python:3.12.7-slim-bookworm
+ARG LISTENER_TAG=v1.9.0
+ADD https://raw.githubusercontent.com/marketsquare/robotframework-dashboard/${LISTENER_TAG}/example/listener/robotdashboardlistener.py /opt/listener/robotdashboardlistener.py
+RUN pip install --no-cache-dir 'robotframework-dashboard[server]==1.9.0' 'robotframework==7.4.2' 'robotframework-pabot==2.20.0'
+EXPOSE 8543
+HEALTHCHECK CMD curl -fsS -o /dev/null http://127.0.0.1:8543/ || exit 1
+CMD ["robotdashboard", "--server", "0.0.0.0:8543"]
+```
+
+Note: the example pins to `robotframework-dashboard 1.9.0` (skill/v0.1.8 verification baseline). Bump the pin when the upstream `dashboard.md Verified against:` header updates.
+
 ### Debugging a blank dashboard
 
 **SYMPTOMS**: dashboard page loads but charts are blank / "Loading..." never resolves / devtools console silent. Two distinct sub-symptoms route to two fixes:

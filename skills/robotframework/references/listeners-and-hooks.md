@@ -230,20 +230,22 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
 
 - **CI snippet (GitHub Actions)**:
 
+  > **Build the image first** (one-time): clone this repo and `docker build -t local/rfdash:1.9.0 examples/container/`. The canonical Dockerfile + docker-compose recipe lives at [`examples/container/`](../../../examples/container/); see `dashboard.md §Server-mode posture → ### Container deployment` for the full deployment recipe.
+
   ```yaml
   jobs:
     rf-tests:
       runs-on: ubuntu-latest
       services:
         rfdash:
-          image: ghcr.io/<org>/robotframework-dashboard:v1.9.0
+          image: local/rfdash:1.9.0   # built via examples/container/Dockerfile
           ports: ["8543:8543"]
           options: --health-cmd "curl -fsS http://127.0.0.1:8543/" --health-interval 5s
       steps:
         - uses: actions/checkout@v4
-        - run: pip install 'robotframework-dashboard[server]==1.9.0' robotframework 'robotframework-pabot==2.*'
+        - run: pip install 'robotframework-dashboard[server]==1.9.0' robotframework 'robotframework-pabot==2.20.0'
         - run: |
-            until curl -sSI http://rfdash:8543/ >/dev/null; do sleep 0.5; done
+            until curl -fsS http://rfdash:8543/ >/dev/null; do sleep 0.5; done
             pabot --testlevelsplit \
               --listener "robotdashboardlistener.py:host=rfdash:port=8543:tags=ci:version=${{ github.sha }}:output=merged.xml" \
               --exclude kind:perf -o merged.xml tests/
