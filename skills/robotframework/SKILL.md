@@ -5,7 +5,7 @@ description: Opinionated Robot Framework best-practices guide for writing and ma
 
 > Verified against:
 >   Robot Framework 7.4 · robotidy 4.x · robocop 5.x · Browser 18.x · SeleniumLibrary 6.x · Pabot 2.x · robotframework-dashboard 1.9.x
-> Last reviewed: 2026-05-25. See ../../CHANGELOG.md for revision history.
+> Last reviewed: 2026-05-29. See ../../CHANGELOG.md for revision history.
 
 ## Activation
 

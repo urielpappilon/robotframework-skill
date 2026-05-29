@@ -65,6 +65,15 @@ After `docker compose up` exits, host directory `./output/` contains the merged 
 
 Bump the pins when the upstream `dashboard.md Verified against:` header updates.
 
+## Podman HEALTHCHECK caveat
+
+Podman's OCI default build format **drops the image `HEALTHCHECK`** — only Docker honors a baked-in HEALTHCHECK. This matters because `docker-compose.yml` gates `rf-worker` start on `rfdash-server` `condition: service_healthy` (the documented fix for the "Listener with no running server" anti-pattern); under Podman that gate has no health to wait on. To keep the guarantee under Podman, either:
+
+- build with `podman build --format docker` (preserves the image HEALTHCHECK), or
+- add a compose-level `healthcheck:` block on the `rfdash-server` service (honored regardless of image format).
+
+The image still ships a `HEALTHCHECK` for Docker users (GitHub Actions `ubuntu-24.04` runners use Docker).
+
 ## Airgap note
 
 The Dockerfile uses `ADD https://raw.githubusercontent.com/...` to bake the listener at build time. This requires outbound HTTPS during `docker build`. For corporate firewalls that block outbound, see v0.1.10 candidate "airgap container variant" in the v0.1.10 seed plan (row D27).

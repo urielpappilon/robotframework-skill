@@ -218,13 +218,14 @@ For a containerized `robotdashboard --server` deployment with a paired pabot wor
 
 Excerpt (Dockerfile, abridged — see file for full):
 
+<!-- excerpt-source: examples/container/Dockerfile -->
 ```dockerfile
 FROM python:3.12.7-slim-bookworm
 ARG LISTENER_TAG=v1.9.0
 ADD https://raw.githubusercontent.com/marketsquare/robotframework-dashboard/${LISTENER_TAG}/example/listener/robotdashboardlistener.py /opt/listener/robotdashboardlistener.py
 RUN pip install --no-cache-dir 'robotframework-dashboard[server]==1.9.0' 'robotframework==7.4.2' 'robotframework-pabot==2.20.0'
 EXPOSE 8543
-HEALTHCHECK CMD curl -fsS -o /dev/null http://127.0.0.1:8543/ || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 CMD curl -fsS -o /dev/null http://127.0.0.1:8543/ || exit 1
 CMD ["robotdashboard", "--server", "0.0.0.0:8543"]
 ```
 
