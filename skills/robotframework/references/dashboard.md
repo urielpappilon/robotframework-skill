@@ -16,14 +16,14 @@ SQLite-backed by default; ingests `output.xml` across many runs and renders inte
 
 Same dashboard, different default views — surface this table early so non-implementers self-identify into the right view before reading install/ops:
 
-| Role            | Primary view                       | Question answered                                   |
-|---|---|---|
-| Engineer        | Flaky-test table, latest-run drill | "Is my fix sticking? What's flaky?"                 |
-| Automation QA   | Multi-run compare, history         | "Did the new pipeline change behavior?"             |
-| Manual QA       | Latest pass/fail by tag/env + listener-mode kiosk view (see [`listeners-and-hooks.md`](listeners-and-hooks.md#off-the-shelf-listeners)) | "Is this build worth my regression hours?"          |
-| QA lead         | Weekly trend chart                 | "Is the regression suite stable enough to release?" |
-| Release manager | Multi-env compare, last N runs     | "Same red across both envs, or env-specific?"       |
-| BA / product    | Tag/epic-filtered trend            | "Is the area I care about regressing?"              |
+| Role            | Primary view                       | Question answered                                   | Listener-mode / patterns |
+|---|---|---|---|
+| Engineer        | Flaky-test table, latest-run drill | "Is my fix sticking? What's flaky?"                 | post-run ingest (listener optional) |
+| Automation QA   | Multi-run compare, history         | "Did the new pipeline change behavior?"             | `robotdashboardlistener.py` CI feed → shared trend DB |
+| Manual QA       | Latest pass/fail by tag/env + listener-mode kiosk view (see [`listeners-and-hooks.md`](listeners-and-hooks.md#off-the-shelf-listeners)) | "Is this build worth my regression hours?"          | kiosk trend via listener (see Off-the-shelf listeners) |
+| QA lead         | Weekly trend chart                 | "Is the regression suite stable enough to release?" | trend via listener-fed shared DB |
+| Release manager | Multi-env compare, last N runs     | "Same red across both envs, or env-specific?"       | per-run tags + `--projectversion` (no dedicated listener) |
+| BA / product    | Tag/epic-filtered trend            | "Is the area I care about regressing?"              | tag-filtered trend (no listener needed) |
 
 ## Install
 
@@ -132,7 +132,9 @@ sqlite3 robot_results.db ".backup /backups/dash-$(date +%H).db"
 | `runs` | `run_start` | One row per ingested `output.xml` | `full_name`, `name`, `total/passed/failed/skipped` (counts), `elapsed_s`, `start_time`, `tags`, `path`, `project_version` |
 | `suites` | `(run_start, id)` | One row per suite under that run | `full_name`, `total/passed/failed/skipped`, `elapsed_s`, `start_time`, `id` (e.g. `s1`) |
 | `tests` | `(run_start, id)` | One row per test under that suite | `full_name`, `passed/failed/skipped` (mutex 1/0), `elapsed_s`, `start_time`, `message` (failure message), `tags`, `id` (e.g. `s1-t1`) |
-| `keywords` | `(run_start, name, owner)` | **AGGREGATED** per unique (keyword name, source library) per run — NOT per-call | `times_run`, `total_time_s`, `average_time_s`, `min_time_s`, `max_time_s`, `passed/failed/skipped` (aggregate counts), `owner` (e.g. `BuiltIn`, `SeleniumLibrary`) |
+| `keywords` | `(run_start, name, owner)` | **AGGREGATED** per unique (keyword name, source library) per run — NOT per-call; `owner` is the source library or keyword-file basename (e.g. `BuiltIn`, `SeleniumLibrary`, `MyKeywords`) | `times_run`, `total_time_s`, `average_time_s`, `min_time_s`, `max_time_s`, `passed/failed/skipped` (aggregate counts), `owner` (e.g. `BuiltIn`, `SeleniumLibrary`) |
+
+(multi-suite re-verification 2026-05-30: a keyword called 30× across a 10-test/2-suite run shows one row with `times_run=30` and `average_time_s ≈ total_time_s/times_run` — confirms aggregation is across all calls in the run, not per-test or per-suite; timing values were sub-millisecond in this run — stored as `0.0`; the structural aggregation `times_run=30` is the load-bearing assertion, the avg≈total/times relationship was confirmed within 1 ms tolerance
 
 **Schema verified against `robotframework-dashboard 1.9.0` (T1 venv 2026-05-24).** No FK cascade declared; manual cascade-delete order is `keywords` → `tests` → `suites` → `runs`.
 
@@ -152,17 +154,18 @@ HAVING fails > 0
  ORDER BY flake_rate DESC, total DESC;
 ```
 
-**Keyword performance trend example** — slowest keywords by average call duration (note: `keywords` is per-run aggregated, so a JOIN to `runs` filters by recency):
+**Keyword performance trend example** — slowest keywords by average call duration (note: `keywords` is per-run aggregated, so a JOIN to `runs` filters by recency; aggregate is call-volume-weighted across runs):
 
 ```sql
 SELECT k.name, k.owner,
-       ROUND(AVG(CAST(k.average_time_s AS REAL)), 4) AS avg_s_across_runs,
+       -- call-volume-weighted across runs: sum(total_time) / sum(times_run)
+       ROUND(SUM(CAST(k.total_time_s AS REAL)) / NULLIF(SUM(CAST(k.times_run AS INTEGER)), 0), 4) AS weighted_avg_call_s,
        SUM(CAST(k.times_run AS INTEGER)) AS total_calls
   FROM keywords k JOIN runs r ON k.run_start = r.run_start
  WHERE r.start_time > '2026-05-01'
  GROUP BY k.name, k.owner
 HAVING total_calls > 100
- ORDER BY avg_s_across_runs DESC
+ ORDER BY weighted_avg_call_s DESC
  LIMIT 20;
 ```
 
@@ -235,8 +238,8 @@ Note: the example pins to `robotframework-dashboard 1.9.0` (skill/v0.1.8 verific
 
 **SYMPTOMS**: dashboard page loads but charts are blank / "Loading..." never resolves / devtools console silent. Two distinct sub-symptoms route to two fixes:
 
-- **Overview tab blank but other tabs load** → project-name CSS-meta issue (see §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names").
-- **All tabs blank** → most commonly opened via `file://`. The dashboard JS uses `fetch()` / module imports that browsers refuse on `file://` for CORS / module-loading reasons — the page loads but JS no-ops with errors suppressed by browser security policy.
+- **Overview tab blank but other tabs load** → project-name CSS-meta issue (field-reported; not confirmed on 1.9.0 — see §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names").
+- **All tabs blank** → most commonly opened via `file://`. The dashboard JS uses `fetch()` / module imports that browsers refuse on `file://` for CORS / module-loading reasons — the page loads but JS no-ops with errors suppressed by browser security policy (unconfirmed empirically — D22, see note below).
 
 **FIX**:
 
@@ -245,10 +248,11 @@ Note: the example pins to `robotframework-dashboard 1.9.0` (skill/v0.1.8 verific
    - macOS / Linux: `python3 -m http.server 8080 --directory <dashboard-output-dir>`
    - Windows: `py -m http.server 8080 --directory <dashboard-output-dir>` (Python 3.8+; for older or no Python, see step 3).
 3. **No Python**: use any static HTTP server you have — `npx http-server <dir>`, VSCode "Live Server" extension, IIS / Apache / nginx — anything that serves over HTTP. Or ask your automation engineer to host the dashboard.
+   - If you already use Docker: `docker run --rm -p 8080:80 -v "$PWD/<dashboard-output-dir>:/usr/share/nginx/html:ro" nginx:alpine`, then open `http://localhost:8080/dashboard.html` (nginx:alpine has autoindex off and no `index.html`, so the bare `/` 404s — hit the file directly, or rename your output to `index.html`). This is a throwaway static-serve, distinct from the `robotdashboard --server` container recipe (§Server-mode posture).
 
 Then open browser devtools → Console. Real errors (404s, JSON parse failures, missing data files, CSS-selector syntax errors) become visible.
 
-(Empirical reproduction of the `file://` JS-failure deferred to v0.1.9 D22; the behavior described above is the documented browser security model and matches the 2026-05-20 field report.)
+(Empirical reproduction of the `file://` JS-failure remains deferred — the Playwright MCP blocks `file://` navigation at the tool level; the test is untestable with this tool configuration. Carried to v0.1.12; requires a Playwright/Chrome config permitting `file://` access (e.g., `--allow-file-access-from-files` Chrome flag via raw Playwright CLI). The behavior described above is the documented browser security model and matches the 2026-05-20 field report. See §D22.)
 
 ## CI integration patterns
 
@@ -322,7 +326,7 @@ Decision matrix framed as questions (not just needs):
 ## Common workflows
 
 - **Nightly trend** (most common): ingest each CI run into a shared DB; serve via GitHub Pages or an internal HTTP host. Front-door with auth for any non-toy team.
-- **Pin `robot --name <Project>` for stable trend identity**. The Overview tab uses the project name as a CSS selector; names with CSS metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) silently break it (field-confirmed against 1.9.x; Unicode letters/digits are fine if no metacharacters per CSS Selectors Level 3 §10.2). Use kebab-case or snake_case (`my-suite-name`); select tests via `--include` / `--suite` rather than encoding them into the project name. See also §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names."
+- **Pin `robot --name <Project>` for stable trend identity**. The Overview tab uses the project name as a CSS selector; names with CSS metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) may break it (field-reported against unspecified 1.9.x; NOT reproduced against pinned 1.9.0 — see §Anti-patterns "Ingesting runs with CSS-meta or whitespace in project names"). Use kebab-case or snake_case (`my-suite-name`) as a precaution; select tests via `--include` / `--suite` rather than encoding them into the project name.
 - **Flaky-test triage**: filter by test name + date range; the tool surfaces tests with mixed pass/fail history. Then walk through `parallel-and-flake.md` §Flake decision tree — the dashboard is the *historical* lens; the decision tree is the *per-test* triage path. When triage settles on a defect, file with the `defect:<id>` convention from `tags.md`.
 - **Multi-env comparison**: ingest staging + prod outputs into the same DB. Disambiguate via per-run tags (`-o output.xml:staging` / `-o output.xml:prod`) or `--projectversion=staging-1.2.3` so the dashboard's filter separates them. Without env disambiguation, overlapping test names confuse the UI.
 - **Perf-trend workflow** (`kind:perf` runs only): ingest perf outputs into a SEPARATE DB (`robot_results_perf.db`) — never mix with functional-suite trends. Use the dashboard's per-test timing chart to monitor p95/p99 against `perf-boundary.md` §Retune playbook (the "p99 sustains within 80% for 7 days → raise the cap" rule consumes these trend lines) (see [`listeners-and-hooks.md` §Anti-patterns "Listener + perf measurement"](listeners-and-hooks.md#anti-patterns) for why perf and listener share no run).
@@ -363,7 +367,7 @@ Optional flags beyond the core ingest/render verbs that earn space in real workf
 - **Believing the old "presence-only-flip" claim** — earlier versions of this doc framed these flags as presence-only. Verified against `robotdashboard 1.9.0` (2026-05-24): ALL boolean flags accept the explicit `true|false` form too. If a CI script previously avoided explicit values because of the old framing, you can simplify.
 - `actions/cache` on a writable SQLite DB across parallel matrix jobs (last-writer-wins; concurrent writes corrupt — use the single-consolidator pattern with a `concurrency:` key).
 - Mixing perf-trend and functional-trend data in one DB.
-- **Ingesting runs with CSS-meta or whitespace in project names** — SYMPTOM: Overview tab is blank with no console error under `file://` (other tabs load fine). Under HTTP (see §Debugging a blank dashboard), the console shows a CSS-selector syntax error. CAUSE: `robot --name "QA Suite (Smoke)"` writes a `run_start`-keyed row, but the Overview-tab JS uses the name as a CSS selector and the metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) break it. Unicode letters/digits are fine if no metacharacters (per CSS Selectors Level 3 §10.2; empirical verification deferred to v0.1.9). FIX: pin `robot --name <kebab-or-snake-case>`; select via `--include` / `--suite` for disambiguation. **What to file**: report the exact project name + URL + browser-console screenshot to your automation engineer; don't file as "dashboard is broken."
+- **Ingesting runs with CSS-meta or whitespace in project names** — **Status**: field-reported on an unspecified 1.9.x; NOT reproduced against pinned 1.9.0 (2026-05-30) — treat as precautionary. SYMPTOM: Overview tab is blank with no console error under `file://` (other tabs load fine). Under HTTP (see §Debugging a blank dashboard), the console shows a CSS-selector syntax error. CAUSE: `robot --name "QA Suite (Smoke)"` writes a `run_start`-keyed row, but the Overview-tab JS uses the name as a CSS selector and the metacharacters (whitespace, `.`, `#`, `(`, `)`, `:`, `/`, `[`) break it. Unicode letters/digits are fine if no metacharacters (per CSS Selectors Level 3 §10.2). (2026-05-30 empirical note: tested against pinned robotdashboard 1.9.0 via Chromium/Playwright — the Overview-blank/CSS-selector SyntaxError did NOT reproduce; `QA Suite (Smoke)` rendered fully with zero console errors. The 2026-05-20 field report was against an unspecified 1.9.x build; the break may be version-specific or since-fixed before 1.9.0. The kebab/snake_case naming guidance remains precautionary — safe names avoid the risk regardless of version. See §D21.) FIX: pin `robot --name <kebab-or-snake-case>`; select via `--include` / `--suite` for disambiguation. **What to file**: report the exact project name + URL + browser-console screenshot to your automation engineer; don't file as "dashboard is broken."
 
 **Consumer concerns** (QA / BA / stakeholder):
 

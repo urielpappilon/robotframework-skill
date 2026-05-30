@@ -165,7 +165,7 @@ Per-worker file naming under Pabot — suffix with `${PROCESS_ID}` or pass it as
 **Optional signed-event chain** (tamper-evidence — SHA-256 chain over the event sequence):
 
 ```python
-# pseudocode — sketch, not production code. v0.1.9 D5 lands a production reference impl.
+# pseudocode — sketch, not production code. D5 (open — carried to v0.1.12) lands a production reference impl.
 import hashlib, json
 class ComplianceListener:
     ROBOT_LISTENER_API_VERSION = 3
@@ -184,7 +184,7 @@ class ComplianceListener:
         self.prev_hash = h
 ```
 
-Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payload concatenated with previous hash. Key management: **out of scope for this pattern** (cross-ref `compliance-stub.md §Key management posture` — one-way cross-ref; that file does not need updating in v0.1.8).
+Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payload concatenated with previous hash. Key management: **out of scope for this pattern** (cross-ref `compliance-stub.md` for key-management context — reciprocal cross-ref as of v0.1.11 (compliance-stub.md §Listener-based evidence capture points back here)).
 
 **How to verify your implementation** (audit posture):
 
@@ -192,9 +192,11 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
 - **Append-only enforcement**: filesystem permissions (Linux: `chattr +a`; on WORM storage: object-lock policy) OR sink-side enforcement (Kinesis: stream is naturally append-only; Loki: ingester config).
 - **Per-worker ordering under pabot**: N workers writing to N partitions; merge-verify by walking each chain independently then time-correlating via event timestamps. Don't rely on a global ordering — there isn't one.
 
-**No off-the-shelf package**: as of 2026-05-24, PyPI has no RF-specific compliance/audit listener. Author your own per the recipe above; v0.1.9 D5 may ship a production reference implementation if regulated-team feedback warrants.
+**No off-the-shelf package**: as of 2026-05-24, PyPI has no RF-specific compliance/audit listener. Author your own per the recipe above; D5 (open — carried to v0.1.12) may ship a production reference implementation if regulated-team feedback warrants.
 
 ## Off-the-shelf listeners
+
+**Manual-QA triage flow** (which listener/tool for the journey, not which-tool-for-which-question — see [`dashboard.md` "Decision matrix framed as questions"](dashboard.md#when-dashboard-vs-allure-vs-reportportal-vs-raw-rebot)): red CI run → **robotdashboard** for the trend (is this flake new or chronic?) → **ReportPortal** for per-run forensics + defect linkage → local repro with failure screenshots (Pattern B above for per-keyword failure screenshots — Pattern A if assertion-scoped — or Allure if already wired).
 
 *Catalog of third-party listener integrations. Reach-for-and-configure; not authoring patterns (see §Pattern A–D above).*
 
@@ -253,9 +255,9 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
 
 - **Network-topology trap** (DevOps lens): `127.0.0.1` only works when workers + server share a network namespace (same container, same host with `--network=host`). For pod-with-sidecars use the service DNS / pod IP; for docker-compose use the service name; for k8s cross-pod use the Service. The GHA snippet above uses the service hostname `rfdash`, not `127.0.0.1`.
 - **Pabot integration**: HTTP POST per `end_suite` decouples from SQLite single-writer constraint — fully pabot-compatible.
-- **Granularity + overhead**: suite-finalization boundaries (`end_suite` + `output_file`); no per-test streaming. Overhead is qualitatively low for non-perf suites (one HTTP POST per `end_suite`); a full multi-pin × multi-listener × multi-Python overhead grid is queued for v0.1.9 D4.
+- **Granularity + overhead**: suite-finalization boundaries (`end_suite` + `output_file`); no per-test streaming. Overhead is qualitatively low for non-perf suites (one HTTP POST per `end_suite`); a full multi-pin × multi-listener × multi-Python overhead grid is D4 (open — carried to v0.1.12).
 - **Trade-offs**: real-time-ish trend dashboard vs single ingest endpoint as failure domain. Mutually exclusive with perf measurement *for the same run's perf-critical keywords* (see §Anti-patterns "Listener + perf measurement"). Escape valve is the separate-DB perf-trend workflow documented in `dashboard.md §Common workflows`.
-- **Server-side container recipe**: deep Dockerfile + healthcheck + volume mount queued for v0.1.9 D1. For v0.1.8, see `dashboard.md §Server-mode posture` for in-process and the GHA service-container form above.
+- **Server-side container recipe**: see `dashboard.md §Server-mode posture → Container deployment` + `examples/container/` (shipped v0.1.9).
 - **Cross-ref**: `references/dashboard.md` §Server-mode posture for server/auth/TLS detail.
 
 ### `robotframework-reportportal`
@@ -291,7 +293,7 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
     -H "Authorization: Bearer $RP_API_KEY" \
     -H "Content-Type: application/json" \
     -d '{"name":"'"$RP_LAUNCH"'","startTime":'$(date +%s%3N)'}' \
-    "$RP_ENDPOINT/api/v1/$RP_PROJECT/launch" | jq -r .id)
+    "$RP_ENDPOINT/api/v2/$RP_PROJECT/launch" | jq -r .id)
   export RP_LAUNCH_UUID="$LAUNCH_UUID"
 
   # Workers (pabot subprocesses): each reads RP_LAUNCH_UUID from env and joins
@@ -302,15 +304,17 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
   # Parent: finish the launch
   curl -fsS -X PUT \
     -H "Authorization: Bearer $RP_API_KEY" \
+    -H "Content-Type: application/json" \
     -d '{"endTime":'$(date +%s%3N)'}' \
-    "$RP_ENDPOINT/api/v1/$RP_PROJECT/launch/$LAUNCH_UUID/finish"
+    "$RP_ENDPOINT/api/v2/$RP_PROJECT/launch/$LAUNCH_UUID/finish"
   ```
+_Verified against robotframework-reportportal 5.7.0 @ 2026-05-30: launch start/finish on `/api/v2/`; `start_launch` returns `{"id":…}` so `jq -r .id` is correct._
 
   See upstream agent docs for the canonical wrapper-script pattern: `https://github.com/reportportal/agent-Python-RobotFramework  # verified against agent 5.7.0 @ 2026-05-24`.
 
 - **Other env vars**: `RP_LAUNCH_ATTRIBUTES` (space-separated tags), `RP_RERUN` / `RP_RERUN_OF` (rerun support), `RP_LAUNCH_UUID_PRINT` (parent prints UUID for piping to workers in some CI shapes).
 
-- **What manual QA gets** (manual-QA-facing features — relevant when triaging red runs): auto-analysis classifies failures into `To Investigate` / `Product Bug` / `Automation Bug` / `System Issue`; defect history per test; tracker integration (Jira / Azure DevOps). Manual-QA triage flow downstream of a red CI run typically goes: robotdashboard for trend → ReportPortal for individual-run forensics + defect classification → local repro for screenshot. Full triage-flow articulation queued for v0.1.9 D2.
+- **What manual QA gets** (manual-QA-facing features — relevant when triaging red runs): auto-analysis classifies failures into `To Investigate` / `Product Bug` / `Automation Bug` / `System Issue`; defect history per test; tracker integration (Jira / Azure DevOps). Manual-QA triage flow downstream of a red CI run typically goes: robotdashboard for trend → ReportPortal for individual-run forensics + defect classification → local repro for screenshot. See the manual-QA triage flow under §Off-the-shelf listeners (added v0.1.11).
 
 - **Loaded-not-silent**: when env vars are missing, the listener emits a `RuntimeWarning` ("ReportPortal listener will be disabled. Please check agent documentation.") rather than silently no-opping. Grep CI stderr for this string if you suspect the listener isn't connecting.
 
@@ -326,7 +330,7 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
   - Audit / regulated-environment posture is needed at the dashboard layer (rfdash is simpler to compliance-review).
   - Per-suite granularity is sufficient (lower overhead).
 
-- **Granularity + overhead**: per-keyword posts on RF 7.4 + agent 5.7.0. Per-keyword volume on a 50-test suite easily reaches thousands of events — budget HTTP-roundtrip cost in CI. Full grid v0.1.9 D4. Live-RP Docker end-to-end smoke deferred to v0.1.9 D17; chatter-grep smoke confirms the listener LOADS (not silent-no-op).
+- **Granularity + overhead**: per-keyword posts on RF 7.4 + agent 5.7.0. Per-keyword volume on a 50-test suite easily reaches thousands of events — budget HTTP-roundtrip cost in CI. Full grid D4 (open — carried to v0.1.12). mock-RP smoke shipped v0.1.9; live-RP is D17-revisited (open — carried to v0.1.12); chatter-grep smoke confirms the listener LOADS (not silent-no-op).
 
 ### Allure (`robotframework-allure`)
 
@@ -339,7 +343,7 @@ Depth deferred per spec §13 non-goals (no field feedback signals deeper need).
 
 ### TMS-bridge listeners (TestRail / Xray for Jira / Zephyr Scale)
 
-Enterprise RF shops typically push results to a TMS in addition to (or instead of) a trend dashboard. Discoverability pointers only — depth queued for v0.1.9 D7:
+Enterprise RF shops typically push results to a TMS in addition to (or instead of) a trend dashboard. Discoverability pointers only — depth D7 (open — carried to v0.1.12):
 
 - **TestRail**: `robotframework-testrail-listener` — upstream: `https://github.com/robotframework-thailand/robotframework-testrail-listener at next maintenance pass`.
 - **Xray for Jira**: typically integrated via the Xray Jenkins plugin / Xray REST API rather than a Robot listener directly; check upstream docs: `https://docs.getxray.app/display/XRAY/Robot+Framework at next maintenance pass`.
@@ -374,8 +378,10 @@ The `BuiltIn` Python class (from `robot.libraries.BuiltIn`) exposes RF internals
 - **Listener mode for one-shot CI** — listener-mode is for *persistent* trend dashboards. One-shot CI that destroys the host after publishing artifacts should use Pattern 1 (post-rebot batch ingest), not listener-mode. FIX: choose the post-rebot ingest path when the dashboard server isn't long-lived.
 - **`--listener robotdashboardlistener` (module form)** — it's a file-path listener, not a module-import. Use `--listener 'robotdashboardlistener.py:key=value:...'`. The wrong form silently no-ops (no error from RF — it just doesn't load). FIX: always quote the full `--listener` arg and pass the file path.
 - **Listener + perf measurement** — mutually exclusive **for the same run's perf-critical keywords**. Listener overhead skews perf numbers by ~5–15% (carried from earlier `dashboard.md` measurement). FIX: ingest the run via the post-rebot batch path into a *separate perf-dedicated dashboard DB*; or use the split-harness escape valve (keyword-level perf via `output.xml` only, no listener, paired with a suite-level listener for run metadata only). See `dashboard.md` perf-trend workflow.
-- **Stacking multiple network-listeners without overhead budgeting** — running `robotdashboardlistener.py` + `robotframework-reportportal` simultaneously is legal but each adds per-event HTTP overhead; ReportPortal posts per-keyword, so cumulative serialization can dominate pabot wall-clock. FIX: measure the overhead grid (per v0.1.9 D4) before stacking; consider one listener for trend + one for forensics rather than two redundant listeners.
+- **Stacking multiple network-listeners without overhead budgeting** — running `robotdashboardlistener.py` + `robotframework-reportportal` simultaneously is legal but each adds per-event HTTP overhead; ReportPortal posts per-keyword, so cumulative serialization can dominate pabot wall-clock. FIX: measure the overhead grid (per D4 (open — carried to v0.1.12)) before stacking; consider one listener for trend + one for forensics rather than two redundant listeners.
 - **Committing the RP token to a config file** — `RP_API_KEY` belongs in env / vault, not `reportportal.cfg` or a `.robot` argument file. The RP listener self-disables (RuntimeWarning) when the env var is missing — better to surface the missing-secret signal in CI than to ship a committed token. FIX: cross-ref §Off-the-shelf listeners → `robotframework-reportportal` for the secret-handling pattern and `project-setup.md §Secrets handling`.
+- **Listener reading env vars from the wrong pabot worker** — under `pabot`, each worker is a separate process; a listener that reads a mutable env var set by another worker (or the parent post-fork) sees stale/wrong values. SYMPTOM: per-worker results tagged with another worker's run id / launch. CAUSE: env mutated after fork, or shared across workers. FIX: pass per-worker identity via `--variable` on the worker command line (read with `BuiltIn().get_variable_value`), not via a mutated process env.
+- **Listener log-file collision under parallel workers** — a listener that writes to a fixed path (e.g. `audit.log`) from every pabot worker interleaves or truncates across processes. SYMPTOM: corrupt/partial listener output, lost events. CAUSE: shared fixed output path with no per-worker disambiguation. FIX: include the worker id / PID in the listener's output filename, or write to a per-worker dir under the pabot output structure and aggregate at rebot time.
 
 ## Cross-references
 
