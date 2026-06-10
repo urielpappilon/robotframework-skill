@@ -1,0 +1,68 @@
+services:
+  rfdash-server:
+    build: .
+    image: local/rfdash-stacked:1.9.0
+    container_name: rfdash-server
+    ports:
+      - "8543:8543"
+    volumes:
+      - db-volume:/data
+    # Health is governed by the Dockerfile HEALTHCHECK above
+
+  rf-worker:
+    image: local/rfdash-stacked:1.9.0   # Same image; different command
+    depends_on:
+      rfdash-server:
+        condition: service_healthy   # Gates the DASHBOARD server only.
+                                      # ReportPortal is an external service; the
+                                      # RP listener is fire-and-forget — no health
+                                      # gate, it self-disables (RuntimeWarning) if
+                                      # RP_ENDPOINT/RP_API_KEY are unset.
+    environment:
+      # RP endpoint + key are env-driven with NO committed default. Provide them
+      # via a .env file next to this compose file (see README). RP_ENDPOINT is a
+      # URL; RP_API_KEY is the secret project UUID — never commit a value here.
+      - RP_ENDPOINT=${RP_ENDPOINT}
+      - RP_API_KEY=${RP_API_KEY}
+      # Non-secret RP metadata. Override in .env as needed; defaults keep the
+      # listener enabled for a smoke run.
+      - RP_PROJECT=${RP_PROJECT:-default_personal}
+      - RP_LAUNCH=${RP_LAUNCH:-stacked-ci}
+    volumes:
+      - ./tests:/tests:ro
+      - ./output:/output   # Host bind-mount so output XML lands on the host for CI artifact upload
+    # STACKED LISTENERS: this worker runs BOTH network listeners on one pabot run.
+    #   1. robotdashboardlistener.py — file-path V3 listener, POSTs per end_suite.
+    #   2. robotframework_reportportal.listener — module-form V2 listener, posts
+    #      per-keyword (much higher event volume; reads RP_* from env above).
+    # The two are independent (separate end_suite/per-event POSTs, no shared
+    # state) so --listener order does not matter. See the README overhead-
+    # budgeting warning before adding a third network listener.
+    #
+    # NOTE: host=rfdash-server (service name) — NOT host=127.0.0.1.
+    # 127.0.0.1 inside the worker container resolves to the WORKER's loopback,
+    # not the rfdash-server. This closes the network-topology anti-pattern
+    # documented in skill/v0.1.8 listeners-and-hooks.md.
+    # Listener path is ABSOLUTE because the file is baked at /opt/listener/ and
+    # WORKDIR is /home/rfdash — bare filename wouldn't resolve.
+    command:
+      - "pabot"
+      - "--testlevelsplit"     # Test-level parallelism; multiplies Suite Setup
+                                # records per test (one per worker). For audit-
+                                # trail per-suite-once semantics, use default
+                                # suite-level split — see parallel-and-flake.md.
+      - "--listener"
+      - "/opt/listener/robotdashboardlistener.py:host=rfdash-server:port=8543:tags=ci:output=/output/merged.xml"
+      - "--listener"
+      - "robotframework_reportportal.listener"
+      - "-o"
+      - "/output/merged.xml"
+      - "--outputdir"
+      - "/output"
+      - "/tests/"
+    # Path-consistency rule: dashboard listener output=, pabot -o, and --outputdir
+    # MUST all reference the same absolute path under the shared /output volume.
+    # If you change --outputdir, update both -o AND the listener output= arg.
+
+volumes:
+  db-volume:

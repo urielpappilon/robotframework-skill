@@ -1,0 +1,22 @@
+Provenance — robotdashboardlistener.py (vendored for the airgap container variant, D27)
+========================================================================================
+
+Vendored file : robotdashboardlistener.py (this directory)
+Source URL    : https://raw.githubusercontent.com/marketsquare/robotframework-dashboard/v1.9.0/example/listener/robotdashboardlistener.py
+Upstream tag  : v1.9.0
+Retrieved     : 2026-06-10
+sha256:a3a1c78078d4bc6ea8e83ab510cba8479b316d815c1dbb49a9114ca8d04ec684
+
+Verification note
+-----------------
+The vendored robotdashboardlistener.py is kept BYTE-FOR-BYTE PRISTINE — no
+provenance header is prepended to the .py file, so its on-disk sha256 equals the
+hash recorded above directly. Verify offline with:
+
+    sha256sum robotdashboardlistener.py            # GNU coreutils
+    shasum -a 256 robotdashboardlistener.py        # macOS / BSD
+
+The printed digest must equal the sha256 recorded above. If it differs, the file
+has drifted from upstream v1.9.0 and must be re-vendored from the Source URL.
+
+Verified against robotframework-dashboard v1.9.0.

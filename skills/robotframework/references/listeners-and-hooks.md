@@ -164,27 +164,24 @@ Per-worker file naming under Pabot — suffix with `${PROCESS_ID}` or pass it as
 
 **Optional signed-event chain** (tamper-evidence — SHA-256 chain over the event sequence):
 
+<!-- excerpt-source: examples/compliance/compliance_listener.py -->
 ```python
-# pseudocode — sketch, not production code. D5 (open — carried to v0.1.12) lands a production reference impl.
-import hashlib, json
+import hashlib
+import json
+GENESIS = b"\x00" * 32
 class ComplianceListener:
     ROBOT_LISTENER_API_VERSION = 3
-    def __init__(self, sink_path: str, worker_id: str):
-        self.sink = open(sink_path, "a")  # append-only (verify mode below)
-        self.prev_hash = b"\x00" * 32     # genesis = 32 zero bytes
-        self.worker_id = worker_id
-
-    def end_test(self, data, result):
-        event = {"type": "end_test", "name": data.name, "status": result.status}
+        self.prev_hash = GENESIS
+    def _append(self, event):
         payload = json.dumps(event, sort_keys=True).encode()
         h = hashlib.sha256(self.prev_hash + payload).digest()
         record = {"event": event, "hash": h.hex(),
                   "prev": self.prev_hash.hex(), "worker": self.worker_id}
-        self.sink.write(json.dumps(record) + "\n"); self.sink.flush()
+        self.sink.write(json.dumps(record, sort_keys=True) + "\n")
         self.prev_hash = h
 ```
 
-Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payload concatenated with previous hash. Key management: **out of scope for this pattern** (cross-ref `compliance-stub.md` for key-management context — reciprocal cross-ref as of v0.1.11 (compliance-stub.md §Listener-based evidence capture points back here)).
+Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payload concatenated with previous hash. Key management: **out of scope for this pattern** (cross-ref `compliance-stub.md` for key-management context — reciprocal cross-ref as of v0.1.11 (compliance-stub.md §Listener-based evidence capture points back here), and the runnable reference at [`examples/compliance/`](../../../examples/compliance/)).
 
 **How to verify your implementation** (audit posture):
 
@@ -192,7 +189,62 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
 - **Append-only enforcement**: filesystem permissions (Linux: `chattr +a`; on WORM storage: object-lock policy) OR sink-side enforcement (Kinesis: stream is naturally append-only; Loki: ingester config).
 - **Per-worker ordering under pabot**: N workers writing to N partitions; merge-verify by walking each chain independently then time-correlating via event timestamps. Don't rely on a global ordering — there isn't one.
 
-**No off-the-shelf package**: as of 2026-05-24, PyPI has no RF-specific compliance/audit listener. Author your own per the recipe above; D5 (open — carried to v0.1.12) may ship a production reference implementation if regulated-team feedback warrants.
+**No off-the-shelf package**: as of 2026-05-24, PyPI has no RF-specific compliance/audit listener. Author your own per the recipe above. A production reference implementation ships at [`examples/compliance/`](../../../examples/compliance/) (listener + `verify_chain.py` + tests).
+
+## Pattern E — notification listener (Slack / Teams)
+
+Ping a chat channel when a run (or the first test in it) fails. Hooks on `end_suite`, optionally `end_test` for the first-failure ping.
+
+**Reach-for framing — notification ≠ audit.** A Slack/Teams ping is a *convenience* signal, not a record. Losing one is not a compliance event; nobody fails an audit because a webhook timed out. Map this onto the Pattern C-vs-D distinction in the [Pattern D load-bearing table](#pattern-d--compliance--audit-trail-listener-pattern): notifications are **non-load-bearing** — same posture as Pattern C (lose a few events → annoying, not material), *not* Pattern D (lose an event → audit violation). So this listener is built to **fail open**: best-effort delivery, never blocking, never raising into the run. If you find yourself wanting delivery guarantees, you want Pattern C/D writing to a real sink, with the notification derived downstream — not a webhook in the test process.
+
+**Sketch** (illustrative — not an `examples/` excerpt):
+
+```python
+import os
+import urllib.request
+
+class NotifyListener:
+    ROBOT_LISTENER_API_VERSION = 3
+
+    def __init__(self):
+        self._url = os.environ.get("SLACK_WEBHOOK_URL")  # env-sourced; never committed
+        self._notified_failure = False
+
+    def _post(self, text):
+        if not self._url:
+            return  # not configured → no-op, don't break the run
+        body = ('{"text": %s}' % _json_str(text)).encode()
+        for attempt in range(2):  # bounded retry: at most 2 tries
+            try:
+                req = urllib.request.Request(self._url, data=body,
+                                             headers={"Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=3).close()  # short timeout
+                return
+            except Exception:  # noqa: BLE001 — best-effort; swallow on exhaustion
+                if attempt == 1:
+                    print("NotifyListener: webhook delivery failed; skipping (non-fatal)")
+
+    def end_test(self, data, result):
+        if result.failed and not self._notified_failure:
+            self._notified_failure = True  # first failure only — throttle
+            self._post(f":x: First failure: {result.name} — {result.message[:200]}")
+
+    def end_suite(self, data, result):
+        if data.parent is None:  # top suite only
+            self._post(f"Run finished: {result.status} ({result.statistics.total} tests)")
+```
+
+(`_json_str` is any JSON-string encoder, e.g. `json.dumps`. For Teams, swap the webhook URL and the `{"text": ...}` envelope for the Teams card schema; the listener shape is identical.)
+
+**Throttle rule.** Post on **suite-end** and at most **once on first failure** — never per keyword, never per test. A per-keyword or per-test ping turns a red run into a channel flood and a wall of HTTP calls; see §Anti-patterns (per-keyword network chatter / overhead).
+
+**Perf note.** Listeners run **in-process, per worker**. A blocking webhook call with retries stalls *that worker's* execution for the duration — a 3 s timeout × 2 tries is up to 6 s of dead air on the critical path, and listener overhead already runs ~5–15% (see the "Listener + perf measurement" entry in §Anti-patterns). Keep it best-effort and non-blocking: short timeout, ≤2 tries, swallow-and-log on exhaustion. If notification latency ever matters, hand the message to an out-of-process sink (a queue, or a CI step after `rebot`) instead of blocking the worker.
+
+**Pabot dedup — post from the merge step, not from a worker.** There is **no "rank" concept** in pabot. Each pabot worker is a separate subprocess; under `--testlevelsplit` pabot spawns one subprocess per *test slice*, so an `end_suite` listener running inside any single worker only sees **that slice's** events — never the whole run. Attaching `NotifyListener` to the workers therefore yields one ping *per slice* (a flood), and no single worker can report the run-level pass/fail. The correct run-level notification is posted from the **merge step**: the parent process that runs `rebot` to merge the per-worker `output.xml` files owns the merged result, so send the "Run finished" ping there (a CI step after `pabot`, reading the merged `output.xml` / rebot exit code) — not from a listener inside a worker.
+
+The pabot env var is `PABOTQUEUEINDEX` (set per worker subprocess). Use it **only** as a within-worker guard — e.g. "only worker `PABOTQUEUEINDEX=0` may emit a per-worker debug line" — never as a run-level "this is the last/primary process" primitive. It identifies a worker slice; it does not make any worker the owner of the merged run, and `PABOTQUEUEINDEX` is unset in a non-pabot (plain `robot`) run.
+
+**Off-the-shelf.** No maintained RF-specific Slack/Teams notification *listener* package on PyPI as of 2026-06-10 (`pip index versions robotframework-slack` / `robotframework-teams` → "No matching distribution found"; same honesty posture as Pattern D's "no off-the-shelf package"). General-purpose webhook/notify steps in CI (a `curl` after the run, or your CI's native Slack action) cover most needs without an in-process listener at all — prefer those for the merge-step ping. Author the listener above only when you specifically want an in-run first-failure ping.
 
 ## Off-the-shelf listeners
 
@@ -229,6 +281,8 @@ Algorithm: SHA-256 (regulated-environment standard). Hashed: canonical JSON payl
   | `customfilters` | (none) | Custom filter key=value pairs |
 
   Quote the whole `--listener` argument (the path-with-colons would otherwise be parsed as multiple listeners).
+
+- **Client-identity / mTLS posture**: the listener connects over HTTP **or** HTTPS (`protocol=http|https`) and verifies the server certificate (`sslverify=true|false|<ca-bundle>` — see the arg table above). What it does **not** do is present a client certificate: there is no `cert=` param, so it cannot supply a client identity for **mTLS** (client-cert-authenticated) servers. For an mTLS-required ingest endpoint, terminate/originate the client cert at a sidecar or reverse proxy — the listener stays plaintext-or-server-verify on a trusted segment (e.g. pod-local), and the proxy presents the client identity upstream. See `dashboard.md §Server-mode posture` for the server-side TLS/mTLS picture.
 
 - **CI snippet (GitHub Actions)**:
 
@@ -378,10 +432,11 @@ The `BuiltIn` Python class (from `robot.libraries.BuiltIn`) exposes RF internals
 - **Listener mode for one-shot CI** — listener-mode is for *persistent* trend dashboards. One-shot CI that destroys the host after publishing artifacts should use Pattern 1 (post-rebot batch ingest), not listener-mode. FIX: choose the post-rebot ingest path when the dashboard server isn't long-lived.
 - **`--listener robotdashboardlistener` (module form)** — it's a file-path listener, not a module-import. Use `--listener 'robotdashboardlistener.py:key=value:...'`. The wrong form silently no-ops (no error from RF — it just doesn't load). FIX: always quote the full `--listener` arg and pass the file path.
 - **Listener + perf measurement** — mutually exclusive **for the same run's perf-critical keywords**. Listener overhead skews perf numbers by ~5–15% (carried from earlier `dashboard.md` measurement). FIX: ingest the run via the post-rebot batch path into a *separate perf-dedicated dashboard DB*; or use the split-harness escape valve (keyword-level perf via `output.xml` only, no listener, paired with a suite-level listener for run metadata only). See `dashboard.md` perf-trend workflow.
-- **Stacking multiple network-listeners without overhead budgeting** — running `robotdashboardlistener.py` + `robotframework-reportportal` simultaneously is legal but each adds per-event HTTP overhead; ReportPortal posts per-keyword, so cumulative serialization can dominate pabot wall-clock. FIX: measure the overhead grid (per D4 (open — carried to v0.1.12)) before stacking; consider one listener for trend + one for forensics rather than two redundant listeners.
+- **Stacking multiple network-listeners without overhead budgeting** — running `robotdashboardlistener.py` + `robotframework-reportportal` simultaneously is legal but each adds per-event HTTP overhead; ReportPortal posts per-keyword, so cumulative serialization can dominate pabot wall-clock. FIX: measure the overhead grid (per D4 (open — carried to v0.1.12)) before stacking; consider one listener for trend + one for forensics rather than two redundant listeners. A buildable safe starting point — both listeners stacked on one pabot worker with this overhead warning attached — ships at `examples/container-stacked/`.
 - **Committing the RP token to a config file** — `RP_API_KEY` belongs in env / vault, not `reportportal.cfg` or a `.robot` argument file. The RP listener self-disables (RuntimeWarning) when the env var is missing — better to surface the missing-secret signal in CI than to ship a committed token. FIX: cross-ref §Off-the-shelf listeners → `robotframework-reportportal` for the secret-handling pattern and `project-setup.md §Secrets handling`.
 - **Listener reading env vars from the wrong pabot worker** — under `pabot`, each worker is a separate process; a listener that reads a mutable env var set by another worker (or the parent post-fork) sees stale/wrong values. SYMPTOM: per-worker results tagged with another worker's run id / launch. CAUSE: env mutated after fork, or shared across workers. FIX: pass per-worker identity via `--variable` on the worker command line (read with `BuiltIn().get_variable_value`), not via a mutated process env.
 - **Listener log-file collision under parallel workers** — a listener that writes to a fixed path (e.g. `audit.log`) from every pabot worker interleaves or truncates across processes. SYMPTOM: corrupt/partial listener output, lost events. CAUSE: shared fixed output path with no per-worker disambiguation. FIX: include the worker id / PID in the listener's output filename, or write to a per-worker dir under the pabot output structure and aggregate at rebot time.
+- **Per-keyword / per-worker notification spam** — a notification listener (Slack/Teams) that pings on every keyword or every test floods the channel and the HTTP path; running it inside pabot workers also fires one "run finished" ping *per test slice* under `--testlevelsplit` (no worker sees the whole run), and a blocking webhook retry stalls that worker (listener overhead ~5–15%, see "Listener + perf measurement" above). SYMPTOM: channel flood, slow workers, N duplicate "run finished" pings. CAUSE: wrong throttle granularity and/or attaching the notifier to workers instead of the merge step. FIX: throttle to suite-end + first-failure, keep delivery best-effort/non-blocking, and post the run-level ping from the **merge step** (post-`rebot` parent that owns the merged `output.xml`), not from a worker. `PABOTQUEUEINDEX` is a within-worker guard only — pabot has no primary-worker / "elect one worker to speak for the run" concept. See [§Pattern E — notification listener](#pattern-e--notification-listener-slack--teams).
 
 ## Cross-references
 

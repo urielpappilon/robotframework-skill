@@ -4,7 +4,9 @@ Containerized deployment of `robotdashboard --server` with a paired pabot worker
 
 ## Scope
 
-Dashboard-listener-only worker image (no `robotframework-reportportal` in this image). For stacking multiple listeners, see v0.1.10 candidate "worker image with stacked listeners" row D24.
+Dashboard-listener-only worker image (no `robotframework-reportportal` in this image). For stacking multiple listeners (dashboard + ReportPortal on one worker), see `../container-stacked/`.
+
+For build-time-no-egress environments (corporate firewall / sealed CI), see `../container-airgap/` — it vendors the listener (`COPY`) instead of `ADD https://`.
 
 ## Build
 
@@ -76,4 +78,12 @@ The image still ships a `HEALTHCHECK` for Docker users (GitHub Actions `ubuntu-2
 
 ## Airgap note
 
-The Dockerfile uses `ADD https://raw.githubusercontent.com/...` to bake the listener at build time. This requires outbound HTTPS during `docker build`. For corporate firewalls that block outbound, see v0.1.10 candidate "airgap container variant" in the v0.1.10 seed plan (row D27).
+The Dockerfile uses `ADD https://raw.githubusercontent.com/...` to bake the listener at build time. This requires outbound HTTPS during `docker build`. For corporate firewalls that block outbound during the build, see `../container-airgap/` — it vendors the listener (`COPY`) and ships an offline-checkable sha256 provenance. Note that variant removes only the listener-download egress; pip stays non-hermetic unless you mirror deps (`--no-index --find-links`).
+
+## Architecture
+
+The base image `python:3.12.7-slim-bookworm` is published as a multi-arch manifest. A plain `docker build` on a single host therefore resolves the base for the build host's own architecture, so **a single-host build yields a single-arch image matching that host**. A native arm64 build (Apple silicon, AWS Graviton) "just works" by base-image inheritance — no `--platform` flag is needed for a same-architecture build, and likewise for amd64 hosts.
+
+That convenience does **not** make the resulting image multi-arch. A single build emits a single-arch image for whatever host produced it. Only `docker buildx --platform linux/amd64,linux/arm64` pushing to a registry produces a true multi-arch manifest. This repo does **not** do that: it ships no registry publish step and has no remote (see the D29-residual "no remote" note). The recipes here are meant to be built locally on the architecture you deploy to.
+
+**Docker Hub: do not publish.** This repo ships *recipes* (Dockerfile + compose), not a maintained image. Shipping a published image would imply a maintenance commitment — base-image CVE rebuilds, tag hygiene, a supported-tags policy — that the project does not take on. This is the same reasoning that dismissed publishing to GitHub Container Registry (ghcr) in v0.1.9. Recorded here as a decision so it is not re-litigated: build the recipe yourself for your target architecture.
