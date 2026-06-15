@@ -1,0 +1,3 @@
+# offline link check — verify relative links resolve; skip external network
+exclude_path = [".git"]
+offline = true

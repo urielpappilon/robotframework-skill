@@ -1,0 +1,26 @@
+name: examples-build
+on: [push, pull_request]
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "robotframework==7.4.2"
+      - name: robot --dryrun every smoke suite
+        run: |
+          set -e
+          for s in $(git ls-files 'examples/**/*.robot'); do
+            echo "== $s =="; robot --dryrun "$s" || exit 1
+          done
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build each example image
+        run: |
+          set -e
+          for d in examples/container examples/container-stacked examples/container-airgap; do
+            [ -f "$d/Dockerfile" ] && docker build -f "$d/Dockerfile" "$d"
+          done

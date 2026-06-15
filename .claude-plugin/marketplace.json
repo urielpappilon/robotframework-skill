@@ -1,0 +1,12 @@
+{
+  "name": "robotframework-skill",
+  "description": "Robot Framework best-practices skill for Claude Code.",
+  "owner": { "name": "Yan Habis" },
+  "plugins": [
+    {
+      "name": "robotframework",
+      "source": "./",
+      "description": "Opinionated Robot Framework best-practices skill — rules, anti-patterns, locator strategy, deprecation map, and library architecture."
+    }
+  ]
+}

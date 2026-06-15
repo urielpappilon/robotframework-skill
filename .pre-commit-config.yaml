@@ -1,0 +1,8 @@
+repos:
+  - repo: local
+    hooks:
+      - id: validate-tags
+        name: validate RF tags
+        entry: python3 skills/robotframework/scripts/validate_tags.py
+        language: system
+        files: \.robot$

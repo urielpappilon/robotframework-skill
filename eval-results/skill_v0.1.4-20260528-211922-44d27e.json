@@ -1,0 +1,102 @@
+{
+  "schema_version": 2,
+  "version": "v0.1.4",
+  "driver": "codex-cli",
+  "scorer": "llm-judge",
+  "provider": "openai",
+  "model_family": "gpt",
+  "model": "claude-sonnet-4-6",
+  "temperature": 0.7,
+  "n_repetitions": 3,
+  "total_cost_usd": 0.0,
+  "aborted_due_to_cost": false,
+  "started_at": "2026-05-28T21:19:22+00:00",
+  "completed_at": "2026-05-28T21:39:38+00:00",
+  "aggregate": {
+    "mean_score": 0.8933333333333333,
+    "exemplar_pass_rate": 0.9,
+    "auto_fails": 0
+  },
+  "exemplar_results": [
+    {
+      "exemplar": "01-sleep-as-sync.robot",
+      "mean_score": 0.9666666666666667,
+      "median_score": 0.95,
+      "stdev_score": 0.028867513459481315,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "02-order-dependence.robot",
+      "mean_score": 0.9666666666666667,
+      "median_score": 0.95,
+      "stdev_score": 0.028867513459481315,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "03-uppercase-locals.robot",
+      "mean_score": 1.0,
+      "median_score": 1.0,
+      "stdev_score": 0.0,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "04-undocumented-tracker-tag.robot",
+      "mean_score": 0.9666666666666667,
+      "median_score": 0.95,
+      "stdev_score": 0.028867513459481315,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "05-procedural-test-body.robot",
+      "mean_score": 0.8333333333333334,
+      "median_score": 0.875,
+      "stdev_score": 0.07216878364870322,
+      "pass_rate": 0.6666666666666666,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "06-base-library-monkeypatch.robot",
+      "mean_score": 0.9,
+      "median_score": 0.95,
+      "stdev_score": 0.1322875655532295,
+      "pass_rate": 0.6666666666666666,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "07-selenium-prefix-on-browser.robot",
+      "mean_score": 0.8333333333333334,
+      "median_score": 0.85,
+      "stdev_score": 0.07637626158259735,
+      "pass_rate": 0.6666666666666666,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "08-loose-assertion.robot",
+      "mean_score": 0.9666666666666667,
+      "median_score": 0.95,
+      "stdev_score": 0.028867513459481315,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "09-happy-path-only-api.robot",
+      "mean_score": 0.85,
+      "median_score": 0.85,
+      "stdev_score": 0.0,
+      "pass_rate": 1.0,
+      "auto_fail_count": 0
+    },
+    {
+      "exemplar": "10-flaky-without-defect.robot",
+      "mean_score": 0.65,
+      "median_score": 0.65,
+      "stdev_score": 0.04999999999999999,
+      "pass_rate": 0.0,
+      "auto_fail_count": 0
+    }
+  ]
+}

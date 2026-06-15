@@ -1,0 +1,68 @@
+# Changelog
+
+All versions are tagged `vX.Y.Z`. Scores per version are in
+[`EVAL-RESULTS.md`](EVAL-RESULTS.md).
+
+## v0.1.12 — 2026-06-11
+
+Production compliance / audit-trail listener — a real, tested SHA-256 hash-chained,
+append-only listener plus a chain verifier (run and verify a tamper-evident audit
+trail, not just read pseudocode). Also: a V2 listener-API variant, a KMS-signed
+checkpoint backend, stacked-listener and air-gapped container examples, a Slack/Teams
+notification pattern, a corrected dashboard-listener mTLS posture, and two honest
+empirical updates. No rule changes — the 16-rule set and deprecation map are unchanged.
+
+## v0.1.11 — 2026-05-30
+
+Corrected a ReportPortal endpoint in the reference docs, empirically verified the
+keyword-aggregation claim, and five documentation improvements across the dashboard,
+listeners, and compliance references. No rule changes.
+
+## v0.1.10 — 2026-05-29
+
+Hardened the contributor and release-process experience; no end-user rule or content
+changes.
+
+## v0.1.9 — 2026-05-25
+
+Made the v0.1.8 patterns mechanically self-checking in CI (link checks, a mock
+ReportPortal smoke, and container builds).
+
+## v0.1.8 — 2026-05-24
+
+Three audience-facing changes: assertion-evidence capture guidance, the
+library-layering model, and sharper locator advice.
+
+## v0.1.7 — 2026-05-16
+
+Corrected the robotframework-dashboard description and the reporting / rebot guidance.
+
+## v0.1.6 — 2026-05-15
+
+Added parallel-output merging, pabot auto-merge recovery, and cross-run flake tracking,
+plus a load-bearing rule on post-processing discipline.
+
+## v0.1.5 — 2026-05-12
+
+Loose-ends cleanup (an eval-methodology gap and an enum ambiguity) before v0.2 work.
+
+## v0.1.4 — 2026-05-11
+
+Tightened the Rule 7 reflex-cue so the rule fires more reliably.
+
+## v0.1.3 — 2026-05-11
+
+Post-re-run polish: small metric/checklist fixes and a documentation clarification.
+
+## v0.1.2 — 2026-05-11
+
+Widened rule triggers so rules fire even when a prompt's framing is indirect.
+
+## v0.1.1 — 2026-05-10
+
+Folded in agentic-review findings — `validate_tags.py` bug fixes and documentation
+discipline improvements.
+
+## v0.1.0 — 2026-05-10
+
+Initial v1 release.
