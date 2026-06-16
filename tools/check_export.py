@@ -103,17 +103,26 @@ def scan_metadata(repo, allow_emails):
     repo = str(repo)
     allow = set(allow_emails)
     hits = []
+
+    def ok(email):
+        # GitHub's privacy/infra noreply addresses are never an author leak:
+        # the PR-merge bot (noreply@github.com) and privacy-protected authors
+        # (<id>@users.noreply.github.com). Allow them by default.
+        return (email in allow
+                or email == "noreply@github.com"
+                or email.endswith("@users.noreply.github.com"))
+
     log = subprocess.run(["git", "-C", repo, "log", "--format=%ae%n%ce"],
                          capture_output=True, text=True)
     for email in {e for e in log.stdout.split() if e}:
-        if email not in allow:
+        if not ok(email):
             hits.append(f"commit identity not in allow-list: {email}")
     tags = subprocess.run(
         ["git", "-C", repo, "for-each-ref", "--format=%(taggeremail)", "refs/tags"],
         capture_output=True, text=True)
     for raw in tags.stdout.splitlines():
         email = raw.strip().strip("<>")
-        if email and email not in allow:
+        if email and not ok(email):
             hits.append(f"tagger identity not in allow-list: {email}")
     return hits
 
