@@ -1,0 +1,16 @@
+name: leak-guard
+on: [pull_request]
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: guard drift
+        run: python3 tools/check_guard_drift.py tools/GUARD_HASHES tools
+      - name: content guard
+        run: python3 tools/check_export.py --mode skill .
+      - name: metadata guard
+        run: python3 tools/check_export.py --metadata . --allow-email uriel.pappilon@gmail.com

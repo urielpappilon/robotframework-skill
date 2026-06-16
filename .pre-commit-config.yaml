@@ -6,3 +6,13 @@ repos:
         entry: python3 skills/robotframework/scripts/validate_tags.py
         language: system
         files: \.robot$
+      - id: reconcile
+        name: normalize internal references
+        entry: python3 tools/reconcile_links.py --mode skill .
+        language: system
+        pass_filenames: false
+      - id: leak-guard
+        name: leak guard (content)
+        entry: python3 tools/check_export.py --mode skill .
+        language: system
+        pass_filenames: false
