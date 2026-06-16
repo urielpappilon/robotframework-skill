@@ -3,6 +3,8 @@
 All versions are tagged `vX.Y.Z`. Scores per version are in
 [`EVAL-RESULTS.md`](EVAL-RESULTS.md).
 
+## v0.1.13 — 2026-06-16
+
 ## v0.1.12 — 2026-06-11
 
 Production compliance / audit-trail listener — a real, tested SHA-256 hash-chained,

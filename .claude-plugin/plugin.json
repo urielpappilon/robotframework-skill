@@ -1,10 +1,17 @@
 {
   "name": "robotframework",
   "description": "Opinionated Robot Framework best-practices skill for Claude Code.",
-  "version": "0.1.12",
-  "author": { "name": "Yan Habis" },
+  "version": "0.1.13",
+  "author": {
+    "name": "Yan Habis"
+  },
   "homepage": "https://github.com/urielpappilon/robotframework-skill",
   "repository": "https://github.com/urielpappilon/robotframework-skill",
   "license": "MIT",
-  "keywords": ["robotframework", "testing", "test-automation", "qa"]
+  "keywords": [
+    "robotframework",
+    "testing",
+    "test-automation",
+    "qa"
+  ]
 }
