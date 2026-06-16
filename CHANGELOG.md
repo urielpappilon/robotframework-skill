@@ -3,7 +3,13 @@
 All versions are tagged `vX.Y.Z`. Scores per version are in
 [`EVAL-RESULTS.md`](EVAL-RESULTS.md).
 
-## v0.1.13 — 2026-06-16
+## v0.1.13 — 2026-06-17
+
+Removed internal release-bookkeeping from `listeners-and-hooks.md` — backlog item-numbers and a
+stale version-carry note that a public reader can't interpret. Technical guidance is unchanged:
+listener overhead remains unmeasured, TMS coverage stays pointers-only, a live-RP smoke is not yet
+stood up, and a chatter-grep smoke confirms the listener loads. Eval baseline unchanged from
+v0.1.12 (bookkeeping-only change, cannot move scores).
 
 ## v0.1.12 — 2026-06-11
 
