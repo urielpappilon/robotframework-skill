@@ -21,14 +21,14 @@
 
 <!-- What goes here: rules or guidance that matched real needs without modification; cite the section if possible. -->
 
-- `<section-name>` — one line on why it worked in practice.
-- Add one bullet per rule that held up; if nothing held up, write "none confirmed this cycle."
+- `<section-name>` — one line on why it worked in practice. <!-- or: "none confirmed this cycle." -->
+- Add one bullet per rule that held up.
 
 ---
 
 ## 3. Friction & collisions
 
-<!-- What goes here: one H3 sub-point per collision; state the generic rule, the real convention it hit, and one concrete suggestion. -->
+<!-- What goes here: one H3 block per collision; state the generic rule, the real convention it hit, and one concrete suggestion. -->
 
 ### 3.1 `<short label for collision>`
 
@@ -48,28 +48,31 @@
 
 ## 4. Agentic-consumption / meta-lessons
 
-<!-- What goes here: how a headless or budgeted agent consumed the skill — loading behavior, skipping, sequencing, token pressure, unexpected ordering. Omit if consumed only interactively. -->
+<!-- What goes here: how a headless or budgeted agent consumed the skill — loading behavior, skipping, sequencing, token pressure, unexpected ordering. If consumed only interactively, keep the heading and replace the bullets with the N/A line below. -->
 
 - **Token pressure / section skipping:** which sections were skipped or truncated under budget?
 - **Load order:** did the agent load references out of order, or fail to load them at all?
 - **Sequencing surprises:** steps run in unexpected order; any implicit dependency the skill doesn't state?
 - **Transferable lesson:** one rule or structural change that would improve agentic consumption.
 
+<!-- If interactive only, delete the four bullets above and keep this line: -->
+<!-- N/A — consumed interactively only. -->
+
 ---
 
 ## 5. Prioritized suggestions
 
-<!-- What goes here: High / Med / Low ordered list; each item cites the section that motivates it. -->
+<!-- What goes here: blocking / annoying / nice-to-have list (matches SKILL.md §5 severity); each item cites the section that motivates it. -->
 
-**High** (blocking or causes incorrect output)
+**blocking** (causes incorrect output or stops work)
 
 - [ ] `<suggestion>` — motivated by § 3.x / § 4
 
-**Med** (annoying, causes extra work, or risks silent error)
+**annoying** (extra work, or risks silent error)
 
 - [ ] `<suggestion>` — motivated by § 3.x
 
-**Low** (nice-to-have, polish)
+**nice-to-have** (polish)
 
 - [ ] `<suggestion>` — motivated by § 2 / § 3.x
 
