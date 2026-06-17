@@ -95,7 +95,7 @@
 A finding must have:
 
 1. **A measured signal** — not a vibe; reference a specific outcome (test result, log line, token count, repeated workaround).
-2. **A citation** — point at `file:line` in the skill or suite (e.g. `SKILL.md:23`, `references/tags.md:45`).
+2. **A citation** — point at the rule or section in the skill or suite (e.g. `SKILL.md` Rule 14, or a specific `references/*.md` section); a precise `file:line` is fine for a one-time report.
 3. **One concrete suggestion** — exactly one; broad "improve the docs" is not a suggestion.
 
 If the finding can only be expressed by naming a project, client, or team: drop it entirely. A hinted or partial finding is not sanitized — it is just incomplete.

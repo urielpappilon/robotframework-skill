@@ -3,6 +3,10 @@
 > Load only when the report is about the robotframework skill. Walk each rule below
 > and record whether it held up or collided with a project convention. Rules are named
 > by topic (not number) so this survives renumbering.
+>
+> Adapter for the robotframework skill — re-check the version-specific facts below
+> (named-timeout values, the `automation:` enum) when the skill's rules change.
+> Last reviewed: 2026-06-17.
 
 ---
 
@@ -10,8 +14,8 @@
 
 For each item: state **held** (rule applied cleanly) or **collided** (it hit a team convention, needed a carve-out, or was silently skipped). A collision must produce a finding in § 3 of the report.
 
-- **Tag axes** (`tier:` / `path:` / `purpose:`)
-  Did adding a tag axis duplicate one the suite already had? Audit the suite's existing axes (`tier:`, `purpose:`, `path:`, or any project-specific prefix) before adding a new one — if the project already classified tests under one of these, or layered a `path:`/`purpose:`-equivalent under a different prefix, that is a collision.
+- **Tag axes** (`tier:` / `path:`)
+  Did adding a skill-recommended axis (especially the "strongly recommended" `path:`) duplicate an axis the suite already had — including a project-specific axis the skill does not define? Audit the suite's existing classification axes before adding a new one; if the project already slices tests under another prefix (its own, or a skill axis like `tier:`), that is a collision.
 
 - **`automation:` enum**
   Did the project legitimately need a value outside the closed enum `{automated, manual, hybrid, planned}`? If a new value was introduced (e.g. `exploratory`, `semi-automated`), that is a collision; confirm whether it was driven by a real gap in the enum or by enum bloat.
