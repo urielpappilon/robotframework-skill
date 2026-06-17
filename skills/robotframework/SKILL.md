@@ -264,3 +264,4 @@ Per-domain anti-pattern detail lives in the matching reference file.
 - The skill does **not decide architecture beyond the encoded patterns**. Bigger choices (build a custom library? introduce DynamicCore? add a base class?) are guidance, not mandates — surface the tradeoffs.
 - The skill does **not apply outside Robot Framework projects** (skip for `pytest`, Cypress, Playwright-pure-JS, etc.).
 - The skill **assumes basic Robot Framework familiarity**. It is not a learning resource for first-time users.
+- **Hit friction adapting this guidance to your project?** Use the `field-report` skill to produce a sanitized feedback report for the maintainer (real-project collisions are how these rules improve).
