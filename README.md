@@ -14,6 +14,10 @@ Copy `skills/robotframework/` into your agent's skills directory, or read
 `skills/robotframework/SKILL.md` directly — it is the terse entry point (rules,
 decision tables, pointers into `references/*.md`).
 
+The repo also ships a companion `field-report` skill (`skills/field-report/`): after
+you've used the robotframework skill on a real project, it helps you produce a
+structured, sanitized feedback report for the maintainer.
+
 ## Install into Claude Code
 
 **Plugin marketplace (recommended):**
