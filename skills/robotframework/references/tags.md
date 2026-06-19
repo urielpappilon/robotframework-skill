@@ -62,6 +62,8 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 - `state:draft` — runs only on opt-in (`--include state:draft`). Default CI runs skip drafts.
 - `state:active` — default-runnable.
 
+`expected:fail` is a complement to `state:active`, not to `state:blocked` — see `### expected:fail (red-by-design)`.
+
 ## Reserved `robot:*` tags
 
 Robot Framework reserves the `robot:*` namespace for built-in execution semantics. These are not project-defined.
@@ -133,6 +135,46 @@ Two reasons for the prefix:
 Flake without ticket linkage is broken, not flaky — fix it; reject the `flaky:true` tag at lint time.
 
 **Expiry: 90 days.** Tags older than 90 days without resolution must be re-evaluated — move to `state:blocked` until the underlying defect is fixed, or fix it. Quarterly audits surface stale entries via the review-date field. Cross-ref `../SKILL.md` Rule 15.
+
+### expected:fail (red-by-design)
+
+`expected:fail` marks a test that is `state:active` and **runs**; it asserts the correct behavior against a **known product defect**, so it is **expected to fail** until the defect is fixed. Required companions: `defect:<id>` linkage (tracker or in-repo — see the tracker-prefix table under `## Recommended (mandatory when applicable)`) and a **review date** in `[Documentation]` (same requirement as `flaky:true`).
+
+**Discriminator vs `state:blocked`:** Use `expected:fail` when the test is correct and its red proves the product is broken; use `state:blocked` when the test itself is wrong/blocked, or when the defect prevents the test from *reaching its assertion* (e.g. a crash that kills the runner). `expected:fail` requires the test to reach its assertion.
+
+**Orthogonality:** `state:` governs run-inclusion; `expected:fail` governs failure-classification within a run — orthogonal axes, not competing precedences.
+
+**`automation:hybrid` interaction:** `expected:fail` composes with `automation:hybrid`. The `automation:hybrid` CI-exclusion takes precedence — the test is still not run headless. The `expected:fail` tag is preserved so intent survives until the test runs manually or in a hybrid-capable environment.
+
+**Abuse prevention:** requires a review date in `[Documentation]` + a **90-day max age**. Past that, re-evaluate: escalate the defect, move to `state:blocked`, or obsolete the test. Mirrors `flaky:true` expiry policy.
+
+**Never:**
+- Retry an `expected:fail` test.
+- Tag it `flaky:true`. **`expected:fail` and `flaky:true` MUST NOT co-occur** — a known-defect test that also fails non-deterministically is not understood; investigate. (Mirrors `perf-boundary.md`'s "`flaky:true` must NOT appear alongside `kind:perf`.")
+- Weaken the assertion to make it green on the bug.
+
+Example `[Tags]` line:
+
+    [Tags]    id:7.3.1    state:active    expected:fail    defect:order-total-rounding    owner:cart-team
+
+#### CI handling
+
+`expected:fail` tests run and fail by design. To keep the build indicator honest:
+
+- **Exclude from the green gate:** `--exclude expected:fail`. A raw `output.xml` cannot tell an expected red from a regression — mixing them corrupts the gate signal.
+- **Run a separate non-blocking lane:** `--include expected:fail` for visibility. Same isolation shape as `kind:perf` (cross-ref `perf-boundary.md`).
+- **Do not** use `robot:skip-on-failure` — it hides the red.
+- **Exclude from pabot `--rerunfailed`** — a known-failing test that re-runs on failure becomes an infinite-rerun candidate; exclude it explicitly.
+
+#### Going green (xpass)
+
+A green `expected:fail` test is the defect-fixed signal **only after verifying the defect is actually resolved** (not masked). Rules for conversion:
+
+- Don't convert on a single lucky run.
+- The conversion PR is **owned by whoever merges the defect fix** and in one PR drops `expected:fail` + the defect link (and flips the in-repo record to `status: fixed`). The PR references the fix.
+- Multiple tests on one defect convert independently.
+- **Until xpass tooling lands, run a manual post-CI scan** — flag any `expected:fail`-tagged test whose `output.xml` `<test>` element has `status="PASS"`.
+- If an `expected:fail` test is slow, prefer moving it to `state:blocked` rather than leaving it in a long-running non-blocking lane.
 
 ## Exploratory → regression conversion workflow
 
