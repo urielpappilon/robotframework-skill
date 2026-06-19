@@ -262,6 +262,18 @@ Per-domain anti-pattern detail lives in the matching reference file.
 | Performance smoke / SLA assertions / orchestrating an external perf tool from RF | `references/perf-boundary.md` |
 | Pointers for regulated domains (FDA / SOX / HIPAA / GDPR) — v1 stub | `references/compliance-stub.md` |
 
+### Agent consumption note
+
+Turn-budgeted or headless agents: treat `SKILL.md` as the **minimal core** and load references **on demand** per the table above — not all at once.
+
+When adapting these rules to a specific project, maintain a **per-rule override checklist** — a small table tracking where project conventions diverge:
+
+| rule / topic | project override | reason |
+|---|---|---|
+| _(add rows as collisions surface)_ | | |
+
+A single "project conventions win" line is insufficient to prevent convention bleed; named per-rule rows are. To feed real-project collisions back to the maintainer, see the sibling skill noted in Constraints below.
+
 ## Constraints
 
 - This skill is **reference-shaped**, not generative. It does not run code, modernize files autonomously, or iterate to success. Reach for sibling action skills — `rf-migrate`, `rf-locator-fix`, `rf-rebot-recover` (for messy pabot artifact triage), etc. — when they exist, for those outcomes.
