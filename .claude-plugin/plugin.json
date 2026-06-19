@@ -1,7 +1,7 @@
 {
   "name": "robotframework",
   "description": "Opinionated Robot Framework best-practices skill for Claude Code.",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "author": {
     "name": "Yan Habis"
   },
