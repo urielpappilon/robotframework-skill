@@ -13,7 +13,12 @@ Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern
 
 ## Recommended (always)
 
-- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. A project does not need all four; pick the subset that fits. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking values you don't exercise is enum bloat — the validator does not flag it, but reviewers should.
+- `automation:<subset>` — `{automated, manual, hybrid, planned}` is the **starting set**; pick only the values the project actually exercises. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking values you don't exercise is enum bloat — the validator does not flag it, but reviewers should.
+
+  A project **may add a value** that reflects a real distinction its suite exercises **and that the existing values don't cover**. Guardrails: introduce a new value only in a PR that includes a test using it; "pick only what you exercise" applies to extensions too.
+
+  **Example of a justified extension — `automation:attended`:** a flow that runs automated but requires a human to *authorize* each run (e.g. a release-gate that executes all steps unattended but blocks at the start until an operator explicitly approves). This is distinct from `hybrid`: `hybrid` is an otherwise-automated flow with one or more `Manual:` steps embedded *inside* the flow — the manual action is a step, not an authorization gate. If your project already uses `hybrid` for both patterns, the two meanings are conflated and reporting loses the distinction. `automation:attended` captures "fully automated steps, human-authorized trigger" without inheriting `hybrid`'s CI-exclusion semantics. Do **not** introduce `automation:attended` as a synonym for `hybrid` — coin it only when the authorization-gate pattern is genuinely present and distinct.
+
   - `automated` — runs unattended in CI.
   - `manual` — entirely human-driven; never runs unattended.
   - `hybrid` — has at least one manual step (Dialogs / paper-receipt verification / data-warehouse-style hours-later check) embedded in an otherwise automated flow. **Behaves like `manual` for CI gating** — cannot run unattended, must be excluded from headless CI (`--exclude automation:manualORhybrid` is the canonical filter when both are in use). Distinct from `manual` for reporting: hybrid tests carry value as "automated except for step X" and reviewers should push back on the manual step before accepting that it can't be automated.

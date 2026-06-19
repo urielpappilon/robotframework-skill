@@ -237,7 +237,7 @@ Full tooling configuration patterns and CLI option reference → `references/pro
 - **Auto-firing context-injection listener hooks** — non-RF prompts get RF context injected (a documented agentskills regression); register listeners explicitly via `--listener`.
 - **Sidecar Python CLIs instead of listener / library extension points** — work that should be RF keywords / listeners ends up as separate CLIs and loses traceability.
 - **JSON-spec'd Python scripts that generate `.robot` syntax** — model writes RF directly; codegen permitted only for FSM-derived path enumeration.
-- **`automation:` enum bloat** — picking values from `{automated, manual, hybrid, planned}` that the project doesn't actually exercise; pick the subset the project uses, not the full enum.
+- **`automation:` enum bloat** — carrying `{automated, manual, hybrid, planned}` values the project doesn't exercise. Projects MAY add a justified value that reflects a real distinction the standard set doesn't cover (introduced in a PR with a test using it); the bloat is unused values, not justified extensions (`references/tags.md` §automation).
 - **Comments in `.robot` files** — rename the keyword (Rule 11).
 - **`Set Test/Suite/Global Variable` in greenfield tests** — use `RETURN` and `VAR scope=...` instead (Rule 12).
 
