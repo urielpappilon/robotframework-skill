@@ -38,6 +38,32 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 
     [Documentation]    [PROJ-1234](https://example.atlassian.net/browse/PROJ-1234) — User can reset password via emailed link.
 
+### In-repo defect marker (no external tracker)
+
+In a tracker-less project, defects are recorded in a `defects/` directory at repo root (alongside `tests/`), one file per defect: `defects/<slug>.md`. The tag `defect:<slug>` points at that record.
+
+**Value-shape convention:** tracker IDs are uppercase-with-dash (`defect:BUG-99`); in-repo slugs are lowercase-hyphenated (`defect:order-total-rounding`). The shape disambiguates at a glance.
+
+**Mixed project (tracker *and* in-repo):** use `defect-local:<slug>` for in-repo markers so the two namespaces stay unambiguous. Pure tracker-only projects use `defect:` as-is.
+
+**Record schema** — create `defects/<slug>.md` with this template:
+
+    # <slug>
+    symptom: <one line>
+    asserting tests: <id:...>[, <id:...>]
+    status: open            # open | fixed
+    owner: <handle>
+    filed: <YYYY-MM-DD>
+    observed-on: <SUT version>
+    fixed-when: <observable criterion>
+
+**Creation order:** `defects/<slug>.md` MUST be committed in the **same PR** as the first test that carries its tag. No dangling links.
+
+**Lifecycle:**
+
+- Multiple asserting tests → list all their `id:` values in `asserting tests:`; update the list in the same PR that adds or removes a linked test.
+- When the asserting test goes green (defect fixed), the conversion PR flips `status: fixed`. Do not delete the record — it is historical evidence.
+
 ## NFR slices (recommended for non-functional concerns)
 
 - `nfr:perf`, `nfr:security`, `nfr:a11y`, `nfr:load`, `nfr:soak`, `nfr:reliability` — orthogonal slices for non-functional coverage; a test may carry one.

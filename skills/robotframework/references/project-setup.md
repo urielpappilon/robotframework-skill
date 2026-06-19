@@ -45,6 +45,8 @@ The canonical shape. Adjust names, not topology.
         nightly.ci.args
         local.args
         debug.args
+      defects/                        # in-repo defect records (no external tracker)
+        order-total-rounding.md
       .github/workflows/robot.yml     # CI pipeline
       .pre-commit-config.yaml         # pre-commit hooks
       pyproject.toml                  # [tool.robotidy], [tool.robocop], deps
@@ -59,6 +61,7 @@ Per-directory purpose:
 - `data/<env>/` — test data. Same filenames per env so `--variable ENV:ci` swaps the data lookup.
 - `environments/` — `.resource` files with env names + URLs. **Never secrets.**
 - `args/` — argument files (goal-based; below). Living at project root is also fine.
+- `defects/` — in-repo defect records (`defects/<slug>.md`), one file per defect, used when there is no external tracker. Committed in the same PR as the first test that carries its `defect:<slug>` tag. See `tags.md` §In-repo defect marker. Lives in the project repo alongside `tests/`.
 - `pyproject.toml` — Python project config plus `[tool.robotidy]` and `[tool.robocop]` sections.
 
 ## Suite-level `__init__.robot` patterns
