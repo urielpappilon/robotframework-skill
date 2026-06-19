@@ -32,7 +32,7 @@ When the project integrates with any tracker, the matching prefix is mandatory o
 | Prefix | Meaning |
 |---|---|
 | `jira:PROJ-1234` | Jira issue |
-| `defect:BUG-99` | Defect tracker |
+| `defect:BUG-99` | Defect tracker (or an in-repo slug — see §In-repo defect marker) |
 | `epic:E-12` | Epic |
 | `tcid:<id>` | TestRail case ID |
 | `xray:<id>` | Xray |
@@ -186,9 +186,10 @@ Flake without ticket linkage is broken, not flaky — fix it; reject the `flaky:
 - Tag it `flaky:true`. **`expected:fail` and `flaky:true` MUST NOT co-occur** — a known-defect test that also fails non-deterministically is not understood; investigate. (Mirrors `perf-boundary.md`'s "`flaky:true` must NOT appear alongside `kind:perf`.")
 - Weaken the assertion to make it green on the bug.
 
-Example `[Tags]` line:
+Example (the `[Documentation]` carries the defect link + the review date):
 
     [Tags]    id:7.3.1    state:active    expected:fail    defect:order-total-rounding    owner:cart-team
+    [Documentation]    defects/order-total-rounding.md — Cart total off by a cent on 3-for-2; review by 2026-09-17
 
 #### CI handling
 

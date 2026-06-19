@@ -173,7 +173,7 @@ Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy
 - `state:active|draft|obsolete|blocked` — lifecycle. `state:obsolete|blocked` excludes from any run regardless of other tags; `state:draft` runs only on opt-in (`--include state:draft`).
 
 **Recommended (always)**:
-- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent. `hybrid` covers tests with manual steps embedded in otherwise-automated flows and behaves like `manual` for CI gating (full semantics in `references/tags.md`).
+- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent. `hybrid` covers tests with manual steps embedded in otherwise-automated flows and behaves like `manual` for CI gating. Projects MAY add a justified value beyond the standard set (full semantics in `references/tags.md`).
 - `owner:<handle>` — triage routing.
 
 **Recommended (mandatory when applicable)**:
