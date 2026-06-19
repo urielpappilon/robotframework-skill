@@ -13,7 +13,12 @@ Canonical tag taxonomy, reserved `robot:*` tags, CLI selection grammar, `pattern
 
 ## Recommended (always)
 
-- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. A project does not need all four; pick the subset that fits. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking values you don't exercise is enum bloat — the validator does not flag it, but reviewers should.
+- `automation:<subset>` — `{automated, manual, hybrid, planned}` is the **starting set**; pick only the values the project actually exercises. **`state:draft` REQUIRES `automation:`** to indicate intent (planned automation, manual exploratory, etc.). Picking values you don't exercise is enum bloat — the validator does not flag it, but reviewers should.
+
+  A project **may add a value** that reflects a real distinction its suite exercises **and that the existing values don't cover**. Guardrails: introduce a new value only in a PR that includes a test using it; "pick only what you exercise" applies to extensions too.
+
+  **Example of a justified extension — `automation:attended`:** a flow that runs automated but requires a human to *authorize* each run (e.g. a release-gate that executes all steps unattended but blocks at the start until an operator explicitly approves). This is distinct from `hybrid`: `hybrid` is an otherwise-automated flow with one or more `Manual:` steps embedded *inside* the flow — the manual action is a step, not an authorization gate. If your project already uses `hybrid` for both patterns, the two meanings are conflated and reporting loses the distinction. `automation:attended` captures "fully automated steps, human-authorized trigger" without inheriting `hybrid`'s CI-exclusion semantics. Do **not** introduce `automation:attended` as a synonym for `hybrid` — coin it only when the authorization-gate pattern is genuinely present and distinct.
+
   - `automated` — runs unattended in CI.
   - `manual` — entirely human-driven; never runs unattended.
   - `hybrid` — has at least one manual step (Dialogs / paper-receipt verification / data-warehouse-style hours-later check) embedded in an otherwise automated flow. **Behaves like `manual` for CI gating** — cannot run unattended, must be excluded from headless CI (`--exclude automation:manualORhybrid` is the canonical filter when both are in use). Distinct from `manual` for reporting: hybrid tests carry value as "automated except for step X" and reviewers should push back on the manual step before accepting that it can't be automated.
@@ -27,7 +32,7 @@ When the project integrates with any tracker, the matching prefix is mandatory o
 | Prefix | Meaning |
 |---|---|
 | `jira:PROJ-1234` | Jira issue |
-| `defect:BUG-99` | Defect tracker |
+| `defect:BUG-99` | Defect tracker (or an in-repo slug — see §In-repo defect marker) |
 | `epic:E-12` | Epic |
 | `tcid:<id>` | TestRail case ID |
 | `xray:<id>` | Xray |
@@ -38,12 +43,40 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 
     [Documentation]    [PROJ-1234](https://example.atlassian.net/browse/PROJ-1234) — User can reset password via emailed link.
 
+### In-repo defect marker (no external tracker)
+
+In a tracker-less project, defects are recorded in a `defects/` directory at repo root (alongside `tests/`), one file per defect: `defects/<slug>.md`. The tag `defect:<slug>` points at that record.
+
+**Value-shape convention:** tracker IDs are uppercase-with-dash (`defect:BUG-99`); in-repo slugs are lowercase-hyphenated (`defect:order-total-rounding`). The shape disambiguates at a glance.
+
+**Mixed project (tracker *and* in-repo):** use `defect-local:<slug>` for in-repo markers so the two namespaces stay unambiguous. Pure tracker-only projects use `defect:` as-is.
+
+**Record schema** — create `defects/<slug>.md` with this template:
+
+    # <slug>
+    symptom: <one line>
+    asserting tests: <id:...>[, <id:...>]
+    status: open            # open | fixed
+    owner: <handle>
+    filed: <YYYY-MM-DD>
+    observed-on: <SUT version>
+    fixed-when: <observable criterion>
+
+**Creation order:** `defects/<slug>.md` MUST be committed in the **same PR** as the first test that carries its tag. No dangling links.
+
+**Lifecycle:**
+
+- Multiple asserting tests → list all their `id:` values in `asserting tests:`; update the list in the same PR that adds or removes a linked test.
+- When the asserting test goes green (defect fixed), the conversion PR flips `status: fixed`. Do not delete the record — it is historical evidence.
+
 ## NFR slices (recommended for non-functional concerns)
 
 - `nfr:perf`, `nfr:security`, `nfr:a11y`, `nfr:load`, `nfr:soak`, `nfr:reliability` — orthogonal slices for non-functional coverage; a test may carry one.
 - `kind:perf` (or `pattern:perf`) — excludes the test from default CI runs; gated behind explicit `--include kind:perf`. **Retry / rerun logic MUST NOT apply to `kind:perf` tests** — perf failures are signal, not noise. Cross-refs: `parallel-and-flake.md`, `perf-boundary.md`.
 
 ## Extensions (project-specific, mentioned not enforced)
+
+Before adding a classification axis in a project, detect the suite's existing axes and reuse a matching one; introduce a new axis only when none exists. When introducing one, **surface a notice to the user and obtain explicit confirmation.** To enumerate existing prefixes: `grep -rhoE '\b[a-z]+:' tests/ | sort -u`.
 
 - `tier:` — smoke / regression / e2e (or project-specific values)
 - `priority:` — major / medium / stretch (renamed from `prio:`)
@@ -52,7 +85,7 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 - `env:` — dev / uat / any
 - `data:` — seeded / scratch / ephemeral
 - `flaky:true`, `noncon:true` — quarantine flags (see flake-tag policy below)
-- `path:happy | path:negative` — **strongly recommended for API regression suites** and any suite where negative-path coverage matters. SKILL.md Rule 14 says negative paths are first-class; the `path:` tag is how you slice them in reports and CI. An API regression suite should carry a `path:negative` tag on every test that asserts a 4xx / 5xx / expired-auth / invalid-input scenario. Run negative paths separately when iterating on error-message changes (`--include path:negative`), and together with happy paths in nightly (`--exclude path:negative` is wrong — you want both).
+- `path:happy | path:negative` — **strongly recommended for API regression suites** and any suite where negative-path coverage matters. SKILL.md Rule 14 says negative paths are first-class; the `path:` tag is how you slice them in reports and CI. An API regression suite should carry a `path:negative` tag on every test that asserts a 4xx / 5xx / expired-auth / invalid-input scenario. Run negative paths separately when iterating on error-message changes (`--include path:negative`), and together with happy paths in nightly (`--exclude path:negative` is wrong — you want both). (see the axis-audit note above before adding `path:` if the suite already slices happy/negative another way).
 
 ## State precedence (the precedence rule)
 
@@ -61,6 +94,8 @@ When a tracker tag is present, `[Documentation]` MUST carry a navigable link + a
 - `state:obsolete|blocked` — excluded from any run regardless of `--include` filters. Obsolete = retired; blocked = waiting on a defect / dependency.
 - `state:draft` — runs only on opt-in (`--include state:draft`). Default CI runs skip drafts.
 - `state:active` — default-runnable.
+
+`expected:fail` is a complement to `state:active`, not to `state:blocked` — see `### expected:fail (red-by-design)`.
 
 ## Reserved `robot:*` tags
 
@@ -133,6 +168,47 @@ Two reasons for the prefix:
 Flake without ticket linkage is broken, not flaky — fix it; reject the `flaky:true` tag at lint time.
 
 **Expiry: 90 days.** Tags older than 90 days without resolution must be re-evaluated — move to `state:blocked` until the underlying defect is fixed, or fix it. Quarterly audits surface stale entries via the review-date field. Cross-ref `../SKILL.md` Rule 15.
+
+### expected:fail (red-by-design)
+
+`expected:fail` marks a test that is `state:active` and **runs**; it asserts the correct behavior against a **known product defect**, so it is **expected to fail** until the defect is fixed. Required companions: `defect:<id>` linkage (tracker or in-repo — see the tracker-prefix table under `## Recommended (mandatory when applicable)`) and a **review date** in `[Documentation]` (same requirement as `flaky:true`).
+
+**Discriminator vs `state:blocked`:** Use `expected:fail` when the test is correct and its red proves the product is broken; use `state:blocked` when the test itself is wrong/blocked, or when the defect prevents the test from *reaching its assertion* (e.g. a crash that kills the runner). `expected:fail` requires the test to reach its assertion.
+
+**Orthogonality:** `state:` governs run-inclusion; `expected:fail` governs failure-classification within a run — orthogonal axes, not competing precedences.
+
+**`automation:hybrid` interaction:** `expected:fail` composes with `automation:hybrid`. The `automation:hybrid` CI-exclusion takes precedence — the test is still not run headless. The `expected:fail` tag is preserved so intent survives until the test runs manually or in a hybrid-capable environment.
+
+**Abuse prevention:** requires a review date in `[Documentation]` + a **90-day max age**. Past that, re-evaluate: escalate the defect, move to `state:blocked`, or obsolete the test. Mirrors `flaky:true` expiry policy.
+
+**Never:**
+- Retry an `expected:fail` test.
+- Tag it `flaky:true`. **`expected:fail` and `flaky:true` MUST NOT co-occur** — a known-defect test that also fails non-deterministically is not understood; investigate. (Mirrors `perf-boundary.md`'s "`flaky:true` must NOT appear alongside `kind:perf`.")
+- Weaken the assertion to make it green on the bug.
+
+Example (the `[Documentation]` carries the defect link + the review date):
+
+    [Tags]    id:7.3.1    state:active    expected:fail    defect:order-total-rounding    owner:cart-team
+    [Documentation]    defects/order-total-rounding.md — Cart total off by a cent on 3-for-2; review by 2026-09-17
+
+#### CI handling
+
+`expected:fail` tests run and fail by design. To keep the build indicator honest:
+
+- **Exclude from the green gate:** `--exclude expected:fail`. A raw `output.xml` cannot tell an expected red from a regression — mixing them corrupts the gate signal.
+- **Run a separate non-blocking lane:** `--include expected:fail` for visibility. Same isolation shape as `kind:perf` (cross-ref `perf-boundary.md`).
+- **Do not** use `robot:skip-on-failure` — it hides the red.
+- **Exclude from pabot `--rerunfailed`** — a known-failing test that re-runs on failure becomes an infinite-rerun candidate; exclude it explicitly.
+
+#### Going green (xpass)
+
+A green `expected:fail` test is the defect-fixed signal **only after verifying the defect is actually resolved** (not masked). Rules for conversion:
+
+- Don't convert on a single lucky run.
+- The conversion PR is **owned by whoever merges the defect fix** and in one PR drops `expected:fail` + the defect link (and flips the in-repo record to `status: fixed`). The PR references the fix.
+- Multiple tests on one defect convert independently.
+- **Until xpass tooling lands, run a manual post-CI scan** — flag any `expected:fail`-tagged test whose `output.xml` `<test>` element has `status="PASS"`.
+- If an `expected:fail` test is slow, prefer moving it to `state:blocked` rather than leaving it in a long-running non-blocking lane.
 
 ## Exploratory → regression conversion workflow
 

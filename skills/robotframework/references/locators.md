@@ -12,7 +12,9 @@ Two axes drive every selector choice: **stability** (survives renders, refactors
 
 ## Priority list (stability-weighted)
 
-1. **`id=`** — WCAG H93 mandates page uniqueness; fastest stable selector when honored. **SPA caveat** — many React / Vue / Angular / Material UI apps emit framework-generated `id`s that regenerate every render: `:r3:`, `mui-1234`, `react-aria-:R1m6:`. These are **NOT stable.** **Verify ID stability before relying** — inspect the same element across renders, page reloads, and state transitions (form submit, route change, modal open). If it changes, demote to or below `data-testid`. This is the most common SPA footgun.
+1. **`id=`** — WCAG H93 mandates page uniqueness; fastest stable selector when honored. **Decision gate — pass both steps before using `id=`:**
+   - **1a. Verify id stability** — open the page; inspect the element id in DevTools; trigger a state transition (route change, form submit, modal open); re-inspect. Many React / Vue / Angular / Material UI apps emit framework-generated `id`s that regenerate every render: `:r3:`, `mui-1234`, `react-aria-:R1m6:`. These are **NOT stable.**
+   - **1b.** If the id changed → unstable → use `data-testid` or a role-based selector instead. Only a **proven-stable** id stays at priority 1.
 2. **Role / aria-label scoped** — `role=button[name="Save"]` plus a scoping ancestor when duplication risk exists. Short XPath nest into a form / region is acceptable when role+name alone isn't unique (e.g. `//form[@id="login"]//button[@aria-label="Save"]`). Doubles as functional a11y coverage (see a11y section).
 3. **`data-testid`** — community convention, **not** WCAG-enforced. Reaches stability only when the team treats it as a contract (changing a testid reviewed like an API change). Without that discipline, testids drift and you get a fake-stable selector that breaks silently. References: [hidden danger of hardcoded data-testid](https://medium.com/@kavianrabbani/the-hidden-danger-of-hardcoded-data-testid-in-testing-8ec9e671955e), [why data-testid for test automation](https://dev.to/robort_smith/why-should-you-use-data-testid-attributes-for-test-automation-57p1).
 4. **Other CSS** — class names, attribute combos. Speed-acceptable, stability lower (themes refactor classes; attribute values shift).
@@ -76,7 +78,7 @@ Validation **runs at import** for module-level constants — typos in shared sel
 
 ## Named-timeout categories
 
-Replace magic durations with named categories. Tests express **intent** (HYDRATE vs PAINT vs AUTH); the duration is centrally retunable without touching tests. Seed values:
+Replace magic durations with named categories. Tests express **intent** (HYDRATE vs PAINT vs AUTH); the duration is centrally retunable without touching tests. Seed values — **these are illustrative defaults — retune per project; do not 'correct' a project's values to these.**
 
 | Category | Value | Use |
 |---|---|---|
@@ -85,8 +87,11 @@ Replace magic durations with named categories. Tests express **intent** (HYDRATE
 | `T.PAINT` | `2s` | Single-frame UI paint |
 | `T.HYDRATE` | `8s` | SPA component mount / first interactive |
 | `T.AUTH` | `20s` | SSO redirect chain, OAuth, MFA prompts |
+| `T.BATCH` | (project-defined) | Long-running async: ETL / data-warehouse load / batch (minutes-scale) |
 
 **Retune playbook** — track p99 timing per category in CI. Raise a category default when p99 sustains within 80% of the cap for **7 consecutive days**. Retuning happens at the **category level**, never per-test. Per-test timeout overrides defeat the central-control benefit and should be reserved for documented exceptions with a `defect:<id>` tag.
+
+**`T.BATCH` — no seed value and no 7-day p99 playbook.** Workload shapes vary too much to prescribe a number, and the 7-day p99 retune playbook is statistically meaningless at minutes-scale (too few samples — **manual review only**). A minutes-scale batch/ETL wait is a **perf-boundary concern**: such tests should carry **`kind:perf`**, run on **isolated infra**, and stay out of default CI (cross-ref `perf-boundary.md`). Ensure the **CI job-level timeout exceeds the worst-case batch duration** — a scheduler SIGKILL before RF's own timeout prevents `output.xml` finalization; budget pabot shard duration for the batch test, not an averaged figure.
 
 ## Accessibility (a11y) integration
 

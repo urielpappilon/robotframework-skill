@@ -250,6 +250,15 @@ def validate(tests: list[Test]) -> list[str]:
                 f"in file (found {len(carriers)}: {joined})"
             )
 
+    # 5. expected:fail and flaky:true must not co-occur
+    for t in tests:
+        tag_lower = [tag.lower() for tag in t.tags]
+        if "expected:fail" in tag_lower and "flaky:true" in tag_lower:
+            violations.append(
+                f"{t.path}:{t.line}: VIOLATION: expected:fail and flaky:true "
+                f"must not co-occur — investigate (see tags.md §expected:fail)"
+            )
+
     return violations
 
 

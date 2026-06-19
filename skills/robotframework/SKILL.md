@@ -95,7 +95,7 @@ Mobile-locator deep dive is v2 (V2-2 in the backlog); start from the AppiumLibra
 
 4. **Variable casing is semantic.** `${UPPER}` = global / suite / test scope (anything that outlives the keyword). `${lower}` = local variable or keyword argument. Mixed-case is reserved for class-style library references. The casing carries scope, not aesthetic preference.
 
-5. **`[Tags]` for categorization, not `[Documentation]`.** When a tracker tag is present (`jira:`, `defect:`, `epic:`, `tcid:`, `xray:`, `zephyr:`, `req:`), `[Documentation]` **MUST** carry a navigable link to that ticket plus a one-line requirement description. Format: `[Documentation]    [PROJ-1234](url) — <one-line requirement>`. Without a tracker tag, `[Documentation]` defaults to absent.
+5. **`[Tags]` for categorization, not `[Documentation]`.** When a tracker tag is present (`jira:`, `defect:`, `epic:`, `tcid:`, `xray:`, `zephyr:`, `req:`), `[Documentation]` **MUST** carry a navigable link to that ticket plus a one-line requirement description. Format: `[Documentation]    [PROJ-1234](url) — <one-line requirement>`. When an in-repo defect marker is used instead (`defect:<slug>` or `defect-local:<slug>` in a mixed project), `[Documentation]` carries a **root-anchored relative path** to `defects/<slug>.md` — navigable from the repo and code host, but **not** clickable in `log.html` (RF `[Documentation]` renders as plain text; filesystem paths are not linkified). Format: `[Documentation]    defects/order-total-rounding.md — Cart total off by a cent on 3-for-2.` Without any tracker or in-repo tag, `[Documentation]` defaults to absent.
 
 6. **Tests read as human-readable prose.** Cyclomatic complexity measured down to the library boundary, target ≈ 1; small deviations OK. No `FOR` / `IF` / `${var}=` assignments in test bodies — that logic belongs in a library keyword. **Stakeholder-readable names**: not `TC_001_Login_Test`, but `Login With Valid Credentials Redirects To Dashboard`. The test name is the first thing a non-developer reads; treat it as production prose.
 
@@ -115,7 +115,7 @@ Mobile-locator deep dive is v2 (V2-2 in the backlog); start from the AppiumLibra
 
 14. **Negative paths are first-class.** For every happy-path test, ask "what unhappy paths exist?" — invalid input, boundary values (off-by-one, empty, max, unicode, null), 4xx / 5xx API responses, expired auth, partial-failure rollback. Use `Run Keyword And Expect Error    pattern    Kw    args` with **specific** expected error messages (not bare `*`). Negative tests carry the same rule discipline as positive tests.
 
-15. **Flake has expiry.** This rule fires on BOTH directions: **designing** a `flaky:true`-tagged test AND **diagnosing** an existing flaky test (any prompt mentioning "flaky", "intermittent", "fails ~N% of the time"). The `flaky:true` tag requires both `defect:<id>` and a review date in `[Documentation]`. Flake without ticket linkage is broken, not flaky — fix it. `>50%` pass-on-retry rate triggers an automatic STOP-RETRY rule: move from retry to fix. Retry MUST NOT be applied to `kind:perf` tests — perf failures are signal, not noise. Tags older than 90 days without resolution must be re-evaluated (move to `state:blocked` or fix). When fixing a flake, do NOT slap `flaky:true` as a shortcut — diagnose the cause first (cross-ref `references/parallel-and-flake.md` decision tree).
+15. **Flake has expiry.** This rule fires on BOTH directions: **designing** a `flaky:true`-tagged test AND **diagnosing** an existing flaky test (any prompt mentioning "flaky", "intermittent", "fails ~N% of the time"). The `flaky:true` tag requires both `defect:<id>` and a review date in `[Documentation]`. Flake without ticket linkage is broken, not flaky — fix it. `>50%` pass-on-retry rate triggers an automatic STOP-RETRY rule: move from retry to fix. Retry MUST NOT be applied to `kind:perf` tests — perf failures are signal, not noise. Likewise, retry/flake handling MUST NOT be applied to `expected:fail` tests — their failure is deterministic, known-defect signal, not flake; never tag them `flaky:true` (the two MUST NOT co-occur). See `references/tags.md` §expected:fail. Tags older than 90 days without resolution must be re-evaluated (move to `state:blocked` or fix). When fixing a flake, do NOT slap `flaky:true` as a shortcut — diagnose the cause first (cross-ref `references/parallel-and-flake.md` decision tree).
 
 16. **Post-processing artifacts go through rebot, not manual edits.** `output.xml` is the canonical record of a test run — don't hand-edit it to mask failures, rewrite timing, or fudge stats. Run `rebot` to re-derive `report.html` / `log.html` from a kept `output.xml`. The two combination modes are NOT interchangeable: `rebot A.xml B.xml` (default, no flag) produces PEER top-level suites for cross-run aggregation; `rebot --merge A.xml B.xml` OVERWRITES A's results at matching test paths with B's (rerun pattern, last-input-wins). Picking the wrong mode ships a wrong report to stakeholders. Detail in `references/rebot.md`.
 
@@ -161,6 +161,7 @@ Full priority framework, role-based exact-vs-regex, shadow DOM / iframes / close
   - `T.PAINT = 2s` — single-frame UI paint
   - `T.HYDRATE = 8s` — SPA component mount / first interactive
   - `T.AUTH = 20s` — SSO redirect chain, OAuth, MFA prompts
+  - `T.BATCH = (project-defined)` — long-running async / ETL / batch; manual retune only; a perf-boundary concern (`references/perf-boundary.md`)
 - **Retune playbook**: track p99 timing per category in CI; raise the category default when p99 sustains within 80% of the cap for 7+ consecutive days. Retune at the category level, never per-test.
 
 Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy, grid throttling, and the perf-retry-forbidden callout → `references/parallel-and-flake.md`.
@@ -172,7 +173,7 @@ Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy
 - `state:active|draft|obsolete|blocked` — lifecycle. `state:obsolete|blocked` excludes from any run regardless of other tags; `state:draft` runs only on opt-in (`--include state:draft`).
 
 **Recommended (always)**:
-- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent. `hybrid` covers tests with manual steps embedded in otherwise-automated flows and behaves like `manual` for CI gating (full semantics in `references/tags.md`).
+- `automation:<subset>` — project picks values from `{automated, manual, hybrid, planned}`. **`state:draft` REQUIRES `automation:`** to indicate intent. `hybrid` covers tests with manual steps embedded in otherwise-automated flows and behaves like `manual` for CI gating. Projects MAY add a justified value beyond the standard set (full semantics in `references/tags.md`).
 - `owner:<handle>` — triage routing.
 
 **Recommended (mandatory when applicable)**:
@@ -181,6 +182,9 @@ Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy
 **NFR slices**: `nfr:perf`, `nfr:security`, `nfr:a11y`, `nfr:load`, `nfr:soak`, `nfr:reliability`. Plus `kind:perf` (or `pattern:perf`) for tests excluded from default CI runs; gated behind explicit `--include kind:perf`.
 
 **Extensions (project-specific, mentioned not enforced)**: `tier:` (smoke / regression / e2e), `priority:` (renamed from `prio:`), `risk:` (r1..r5), `capability:`, `feature-group:`, `env:`, `data:`, `flaky:true`, `noncon:true`.
+- `expected:fail` — runs and is expected to fail against a known product defect; never retry/flaky/green (`references/tags.md`).
+
+Before adding a tag axis, audit existing axes and reuse a match — `references/tags.md`.
 
 Full taxonomy, reserved `robot:*` tags, `pattern:carrier` constraints, `Manual:` keyword prefix convention, the exploratory-to-regression workflow, and the v1 tag-taxonomy validator script → `references/tags.md`.
 
@@ -221,6 +225,7 @@ Full tooling configuration patterns and CLI option reference → `references/pro
 - **Carrier-test exception used as default** — must carry `pattern:carrier`, max one per file, banned from default Pabot, requires defect linkage + owner (Rule 2; `references/tags.md`).
 - **`flaky:true` without `defect:<id>` + review date** — flake without ticket linkage is broken, not flaky (Rule 15).
 - **Retry / rerun applied to `kind:perf` tests** — masks real degradation; perf failures are signal (Rule 15; `references/perf-boundary.md`).
+- **Retrying, re-flaking, or greening an `expected:fail` test** — its red asserts correct behavior against a known defect; never retry, never tag `flaky:true`, never weaken to pass (Rule 15; `references/tags.md` §expected:fail).
 - **`Run Keyword And Expect Error    *    Kw    args`** — bare `*` defeats negative-path discipline; specify the expected error (Rule 14).
 - **Teardown that bails on first failure** — wrap each step in `TRY/EXCEPT` so subsequent cleanups still attempt (Rule 3).
 - **`Should Contain` where `Should Be Equal` would work** — loose assertions hide regressions (Rule 13).
@@ -233,7 +238,7 @@ Full tooling configuration patterns and CLI option reference → `references/pro
 - **Auto-firing context-injection listener hooks** — non-RF prompts get RF context injected (a documented agentskills regression); register listeners explicitly via `--listener`.
 - **Sidecar Python CLIs instead of listener / library extension points** — work that should be RF keywords / listeners ends up as separate CLIs and loses traceability.
 - **JSON-spec'd Python scripts that generate `.robot` syntax** — model writes RF directly; codegen permitted only for FSM-derived path enumeration.
-- **`automation:` enum bloat** — picking values from `{automated, manual, hybrid, planned}` that the project doesn't actually exercise; pick the subset the project uses, not the full enum.
+- **`automation:` enum bloat** — carrying `{automated, manual, hybrid, planned}` values the project doesn't exercise. Projects MAY add a justified value that reflects a real distinction the standard set doesn't cover (introduced in a PR with a test using it); the bloat is unused values, not justified extensions (`references/tags.md` §automation).
 - **Comments in `.robot` files** — rename the keyword (Rule 11).
 - **`Set Test/Suite/Global Variable` in greenfield tests** — use `RETURN` and `VAR scope=...` instead (Rule 12).
 
@@ -256,6 +261,18 @@ Per-domain anti-pattern detail lives in the matching reference file.
 | Project layout, secrets, test data, observability, CI/CD, Docker, CLI options | `references/project-setup.md` |
 | Performance smoke / SLA assertions / orchestrating an external perf tool from RF | `references/perf-boundary.md` |
 | Pointers for regulated domains (FDA / SOX / HIPAA / GDPR) — v1 stub | `references/compliance-stub.md` |
+
+### Agent consumption note
+
+Turn-budgeted or headless agents: treat `SKILL.md` as the **minimal core** and load references **on demand** per the table above — not all at once.
+
+When adapting these rules to a specific project, maintain a **per-rule override checklist** — a small table tracking where project conventions diverge:
+
+| rule / topic | project override | reason |
+|---|---|---|
+| _(add rows as collisions surface)_ | | |
+
+A single "project conventions win" line is insufficient to prevent convention bleed; named per-rule rows are. To feed real-project collisions back to the maintainer, see the sibling skill noted in Constraints below.
 
 ## Constraints
 
