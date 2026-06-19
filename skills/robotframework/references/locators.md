@@ -76,7 +76,7 @@ Validation **runs at import** for module-level constants — typos in shared sel
 
 ## Named-timeout categories
 
-Replace magic durations with named categories. Tests express **intent** (HYDRATE vs PAINT vs AUTH); the duration is centrally retunable without touching tests. Seed values:
+Replace magic durations with named categories. Tests express **intent** (HYDRATE vs PAINT vs AUTH); the duration is centrally retunable without touching tests. Seed values — **these are illustrative defaults — retune per project; do not 'correct' a project's values to these.**
 
 | Category | Value | Use |
 |---|---|---|
@@ -85,8 +85,11 @@ Replace magic durations with named categories. Tests express **intent** (HYDRATE
 | `T.PAINT` | `2s` | Single-frame UI paint |
 | `T.HYDRATE` | `8s` | SPA component mount / first interactive |
 | `T.AUTH` | `20s` | SSO redirect chain, OAuth, MFA prompts |
+| `T.BATCH` | (project-defined) | Long-running async: ETL / data-warehouse load / batch (minutes-scale) |
 
 **Retune playbook** — track p99 timing per category in CI. Raise a category default when p99 sustains within 80% of the cap for **7 consecutive days**. Retuning happens at the **category level**, never per-test. Per-test timeout overrides defeat the central-control benefit and should be reserved for documented exceptions with a `defect:<id>` tag.
+
+**`T.BATCH` — no seed value and no 7-day p99 playbook.** Workload shapes vary too much to prescribe a number, and the 7-day p99 retune playbook is statistically meaningless at minutes-scale (too few samples — **manual review only**). A minutes-scale batch/ETL wait is a **perf-boundary concern**: such tests should carry **`kind:perf`**, run on **isolated infra**, and stay out of default CI (cross-ref `perf-boundary.md`). Ensure the **CI job-level timeout exceeds the worst-case batch duration** — a scheduler SIGKILL before RF's own timeout prevents `output.xml` finalization; budget pabot shard duration for the batch test, not an averaged figure.
 
 ## Accessibility (a11y) integration
 

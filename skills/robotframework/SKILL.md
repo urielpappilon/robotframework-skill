@@ -161,6 +161,7 @@ Full priority framework, role-based exact-vs-regex, shadow DOM / iframes / close
   - `T.PAINT = 2s` — single-frame UI paint
   - `T.HYDRATE = 8s` — SPA component mount / first interactive
   - `T.AUTH = 20s` — SSO redirect chain, OAuth, MFA prompts
+  - `T.BATCH = (project-defined)` — long-running async / ETL / batch; manual retune only; a perf-boundary concern (`references/perf-boundary.md`)
 - **Retune playbook**: track p99 timing per category in CI; raise the category default when p99 sustains within 80% of the cap for 7+ consecutive days. Retune at the category level, never per-test.
 
 Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy, grid throttling, and the perf-retry-forbidden callout → `references/parallel-and-flake.md`.
