@@ -71,6 +71,8 @@ In a tracker-less project, defects are recorded in a `defects/` directory at rep
 
 ## Extensions (project-specific, mentioned not enforced)
 
+Before adding a classification axis in a project, detect the suite's existing axes and reuse a matching one; introduce a new axis only when none exists. When introducing one, **surface a notice to the user and obtain explicit confirmation.** To enumerate existing prefixes: `grep -rhoE '\b[a-z]+:' tests/ | sort -u`.
+
 - `tier:` — smoke / regression / e2e (or project-specific values)
 - `priority:` — major / medium / stretch (renamed from `prio:`)
 - `risk:` — `r1`..`r5`
@@ -78,7 +80,7 @@ In a tracker-less project, defects are recorded in a `defects/` directory at rep
 - `env:` — dev / uat / any
 - `data:` — seeded / scratch / ephemeral
 - `flaky:true`, `noncon:true` — quarantine flags (see flake-tag policy below)
-- `path:happy | path:negative` — **strongly recommended for API regression suites** and any suite where negative-path coverage matters. SKILL.md Rule 14 says negative paths are first-class; the `path:` tag is how you slice them in reports and CI. An API regression suite should carry a `path:negative` tag on every test that asserts a 4xx / 5xx / expired-auth / invalid-input scenario. Run negative paths separately when iterating on error-message changes (`--include path:negative`), and together with happy paths in nightly (`--exclude path:negative` is wrong — you want both).
+- `path:happy | path:negative` — **strongly recommended for API regression suites** and any suite where negative-path coverage matters. SKILL.md Rule 14 says negative paths are first-class; the `path:` tag is how you slice them in reports and CI. An API regression suite should carry a `path:negative` tag on every test that asserts a 4xx / 5xx / expired-auth / invalid-input scenario. Run negative paths separately when iterating on error-message changes (`--include path:negative`), and together with happy paths in nightly (`--exclude path:negative` is wrong — you want both). (see the axis-audit note above before adding `path:` if the suite already slices happy/negative another way).
 
 ## State precedence (the precedence rule)
 

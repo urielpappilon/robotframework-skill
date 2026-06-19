@@ -183,6 +183,8 @@ Full Pabot mechanics, flake decision tree, browser-context isolation, DB tenancy
 **Extensions (project-specific, mentioned not enforced)**: `tier:` (smoke / regression / e2e), `priority:` (renamed from `prio:`), `risk:` (r1..r5), `capability:`, `feature-group:`, `env:`, `data:`, `flaky:true`, `noncon:true`.
 - `expected:fail` — runs and is expected to fail against a known product defect; never retry/flaky/green (`references/tags.md`).
 
+Before adding a tag axis, audit existing axes and reuse a match — `references/tags.md`.
+
 Full taxonomy, reserved `robot:*` tags, `pattern:carrier` constraints, `Manual:` keyword prefix convention, the exploratory-to-regression workflow, and the v1 tag-taxonomy validator script → `references/tags.md`.
 
 ## Library architecture (summary)
