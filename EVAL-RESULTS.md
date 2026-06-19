@@ -23,3 +23,4 @@ carries scores only — no prompts, judge reasoning, or agent transcripts.
 | v0.1.10 | 0.912 | 0.830 | 0 |
 | v0.1.11 | 0.900 | 0.871 | 0 |
 | v0.1.12 | 0.912 | 0.825 | 0 |
+| v0.1.14 | 0.903 | 0.871 | 0 |

@@ -3,6 +3,8 @@
 All versions are tagged `vX.Y.Z`. Scores per version are in
 [`EVAL-RESULTS.md`](EVAL-RESULTS.md).
 
+## v0.1.14 — 2026-06-19
+
 ## v0.1.13 — 2026-06-17
 
 Removed internal release-bookkeeping from `listeners-and-hooks.md` — backlog item-numbers and a
