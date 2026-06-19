@@ -5,6 +5,18 @@ All versions are tagged `vX.Y.Z`. Scores per version are in
 
 ## v0.1.14 — 2026-06-19
 
+Adds a new `field-report` companion skill and seven real-project findings it surfaced. The headline
+is `expected:fail` (red-by-design) — a test that runs and is *expected* to fail against a known
+product defect, with a CI-handling contract (exclude it from the green gate and run a separate
+non-blocking lane; never `robot:skip-on-failure`, never retried), an xpass conversion discipline, a
+90-day review expiry, and a `flaky:true` co-presence ban enforced by the tag validator. Also: an
+in-repo defect marker as a tracker-free alternative to the Rule 5 link; an "audit existing tag axes
+before adding one" directive; blessed project-justified `automation:` enum extensions; an
+illustrative framing for the named timeouts plus a long-running `T.BATCH` category; SPA-id stability
+promoted from a caveat to a decision step; and an agent-consumption note. The `field-report` skill
+turns real-project usage into a sanitized feedback report — it strips project identity before the
+report leaves the machine. No existing rule was removed. Eval: no regression (see EVAL-RESULTS.md).
+
 ## v0.1.13 — 2026-06-17
 
 Removed internal release-bookkeeping from `listeners-and-hooks.md` — backlog item-numbers and a
